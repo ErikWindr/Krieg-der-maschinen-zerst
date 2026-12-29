@@ -1,0 +1,61 @@
+// Klassen mit drei Waffen und fester Munition, dazu Munition und Ausrüstung zum Finden
+import {THREE,V,scene,cam,renderer} from './kern.js';
+import {strassen,hoehe,WY} from './gelaende.js';
+import {dingMat} from './dinge.js';
+import {SPEZ} from './strom.js';
+import {bauten} from './bauten.js';
+import * as ST from './stufen.js';import {optDa,optPruefen,PASSEND,OPT,H as OH,setzeOptik} from './hand.js';
+import {munKiste,verband,weste,nachschub} from './waffen.js';
+const $=i=>document.getElementById(i);
+// m: Magazin, r: Reserve, lad: Nachladezeit, g: Gruppe (h = aus der Luft, davon höchstens eine je Klasse)
+export const ARS=[
+ {m:1,r:5,lad:2.7,x:'Zieht Wände auf, lenkt auf Gegner'},{m:6,r:12,lad:2.8,x:'Prallt ab, zündet beim Aufschlag'},{m:6,r:0,lad:0,x:'Ankleben, mit Q zünden'},{m:30,r:180,lad:2.05,leer:2.5,x:'Vollautomatisch, vielseitig'},{m:0,r:0,lad:0,x:'Für Wände und Nahkampf',oo:1},{m:5,r:0,lad:0,x:'Setzt Räume in Brand'},
+ {m:2,r:0,lad:0,g:'h',x:'Bombenteppich auf das Ziel'},{m:1,r:0,lad:0,g:'h',x:'Legt einen Block um'},{m:1,r:0,lad:0,g:'h',x:'Schneidet durch Gebäude'},{m:8,r:40,lad:2.6,x:'Acht Kugeln, stark bis 20 m'},{m:8,r:32,lad:3.0,x:'Zielfernrohr, hoher Einzelschaden'},
+ {m:100,r:200,lad:5.2,x:'Viel Feuerkraft, langes Nachladen'},{m:30,r:180,lad:2.3,x:'Sehr schnell, ruhig aus der Hüfte'},{m:17,r:68,lad:1.55,leer:1.8,x:'Rasch gezogen, präzise'},{m:10,r:20,lad:3.7,x:'Durchschlägt Wände und Fahrzeuge'},{m:160,r:320,lad:3.5,x:'Setzt alles bis 17 m in Brand'},
+ {m:300,r:300,lad:5.6,x:'Zersägt Fassaden, braucht Anlauf'},{m:1,r:3,lad:3.3,x:'Größter Sprengkopf für die Schulter'},{m:4,r:0,lad:0,x:'Prallt ab, zündet nach 2,6 s'},{m:6,r:36,lad:2.9,x:'Sechs schwere Treffer'}];
+export const KL={fertig:null,namen:[],bilder:[]};
+export const klasse=ST.klasse;
+export const tasche=()=>klasse().w.map(w=>{const a=ST.munition(ARS[w],w);return{w,m:a.m,r:a.r}});
+const mun=w=>{const a=ST.munition(ARS[w],w);return a.oo?'unbegrenzt':a.r?a.m+' + '+a.r+' Schuss':a.m+(a.g?a.m>1?' Einsätze':' Einsatz':' Stück')};
+const el=ST.el;let wahlW=null,meld='';
+const chip=(n,x,o)=>{const b=el('button','chip'+(o.an?' an':''),el('b','',n),el('small','',o.zu?'ab '+o.zu:x));b.disabled=!!o.zu;b.setAttribute('aria-pressed',!!o.an);b.onclick=o.f;return b};
+// Zehn Punkte je Klasse: jede Waffe, jeder Aufsatz, jeder Vorteil, die Fähigkeit und jeder Joker kosten einen
+export function klassenBild(){const k=klasse(),L=ST.L,um=t=>{meld=t||'';ST.L.k[L.akt]=ST.pruefen(klasse(),L.akt);ST.wirken(true);ST.merken();klassenBild()},voll=()=>ST.punkte(k)>=ST.PUNKTE,geht=f=>{if(voll())return um('Alle zehn Punkte sind vergeben. Nimm zuerst etwas heraus');f();um()};ST.wirken(true);if(!k.w.includes(wahlW))wahlW=k.w[0];
+  $('kltabs').replaceChildren(...L.k.map((q,i)=>{const b=el('button',i==L.akt?'an':'',q.n||'Klasse '+(i+1));b.setAttribute('aria-pressed',i==L.akt);b.onclick=()=>{L.akt=i;wahlW=null;um()};return b}));if(document.activeElement!==$('klname'))$('klname').value=k.n;
+  const n=ST.punkte(k);$('klpu').replaceChildren(el('b','',(ST.PUNKTE-n)+' von 10 Punkten frei'),el('span','pips',...Array.from({length:10},(_,i)=>el('i',i<n?'an':''))));{const r=ST.rang();$('klrang').replaceChildren(ST.balken(r,ST.rangText()))}
+  $('klliste').replaceChildren(...ARS.map((a,w)=>w).sort((a,b)=>ST.waffeRang(a)-ST.waffeRang(b)).map(w=>{const a=ARS[w],zu=!ST.waffeFrei(w),s=k.w.indexOf(w),b=el('button',(s>=0?'an':'')+(zu?' zu':''));b.setAttribute('aria-pressed',s>=0);b.disabled=zu;if(KL.bilder[w]){const im=el('img');im.src=KL.bilder[w];im.alt='';b.append(im)}else b.append(el('em','',a.g?'Luftunterstützung':''));b.append(el('b','',KL.namen[w]),el('span','',zu?'ab Rang '+ST.waffeRang(w):'Stufe '+ST.stufeW(w).l+' von '+ST.maxW(w)),el('i','',a.x));if(s>=0)b.append(el('u','',String(s+1)));
+    b.onclick=()=>{const i=k.w.indexOf(w);if(i>=0){if(k.w.length<2)return um('Eine Waffe brauchst du mindestens');k.w.splice(i,1);delete k.a[w];return um()}const raus=a.g?k.w.find(q=>ARS[q].g):k.w.length>=3?k.w[2]:undefined;if(raus!==undefined){k.w.splice(k.w.indexOf(raus),1);delete k.a[raus]}wahlW=w;geht(()=>k.w.push(w))};return b}));
+  // Waffenschmied für die gewählten Waffen
+  $('klauf2').replaceChildren(...k.w.map((w,i)=>{const l=k.a[w]||[],m=ST.aufMax(k,w),d=el('div','schm',ST.balken(ST.stufeW(w),(i+1)+' '+KL.namen[w]+', Stufe '+ST.stufeW(w).l),el('p','',mun(w)+(ST.aufsaetze(w).length>1?', '+l.length+' von '+m+' Aufsätzen':'')));
+    const c=el('div','chips en',...ST.aufsaetze(w).map((x,j)=>chip(ST.AUF[x][0],ST.AUF[x][1],{an:l.includes(x),zu:ST.aufFrei(w,x)?'':'Waffenstufe '+(j+2),f(){const q=l.indexOf(x);if(q>=0){l.splice(q,1);k.a[w]=l;return um()}if(l.length>=m){l.shift();l.push(x);k.a[w]=l;return um()}geht(()=>{l.push(x);k.a[w]=l})}})));d.append(c);
+    if(PASSEND[w]){const s=el('select');for(const [j,o] of PASSEND[w].entries()){const e=el('option','',OPT[o].n+(optDa(w,o)?'':' (ab Waffenstufe '+Math.min(ST.maxW(w),1+2*j)+')'));e.value=o;e.disabled=!optDa(w,o);s.append(e)}s.value=OH.opt[w];s.onchange=()=>setzeOptik(w,s.value);d.append(el('label','opt','Optik ',s))}return d}));
+  const reihe=(id,o,ist,setz,rz)=>$(id).replaceChildren(...Object.entries(o).map(([x,t])=>chip(t[0],t[1],{an:ist(x),zu:rz(x)?'Rang '+rz(x):'',f(){setz(x)}})));
+  const zuR=p=>x=>{const r=ST.wegS().find(q=>q[2]===p+x);return r&&!window.ALLESFREI&&ST.rang().l<r[0]?r[0]:0};
+  $('klvt').textContent='Vorteile, '+k.v.length+' von '+ST.vorMax(k);
+  reihe('klvor',ST.VOR,x=>k.v.includes(x),x=>{const i=k.v.indexOf(x);if(i>=0){k.v.splice(i,1);return um()}if(k.v.length>=ST.vorMax(k)){k.v.shift();k.v.push(x);return um()}geht(()=>k.v.push(x))},zuR('v'));
+  reihe('klfae',Object.fromEntries(Object.entries(ST.FAE).map(([a,t])=>[a,[t[0],t[1]+', alle '+t[2]+' s']])),x=>k.f===x,x=>{if(k.f===x){k.f=null;return um()}if(k.f){k.f=x;return um()}geht(()=>{k.f=x})},zuR('f'));
+  reihe('kljok',ST.JOK,x=>k.j.includes(x),x=>{const i=k.j.indexOf(x);if(i>=0){k.j.splice(i,1);return um()}geht(()=>k.j.push(x))},zuR('j'));
+  $('klhin').textContent=meld;meld=''}
+export function klassenInit(namen){KL.namen=namen;optPruefen();$('klname').oninput=e=>{klasse().n=e.target.value.slice(0,16);ST.merken();const b=$('kltabs').children[ST.L.akt];if(b)b.textContent=klasse().n||'Klasse '+(ST.L.akt+1)};$('klok').onclick=()=>{$('klassen').close();KL.fertig?.()};klassenBild()}
+// Vorschaubilder: jede Waffe einmal klein rendern
+export function vorschau(modelle){const w=360,h=150,rt=new THREE.WebGLRenderTarget(w,h,{samples:4}),s=new THREE.Scene(),c=new THREE.PerspectiveCamera(18,w/h,.01,50);s.environment=scene.environment;s.environmentIntensity=1.5;const l=new THREE.DirectionalLight(0xfff2e0,3.4);l.position.set(3,4,2);s.add(l);const b=new Uint8Array(w*h*4),al=renderer.getRenderTarget(),tm=renderer.toneMapping,ex=renderer.toneMappingExposure,cc=new THREE.Color(),ca=renderer.getClearAlpha();renderer.getClearColor(cc);renderer.setClearColor(0,0);
+  for(const [i,m] of modelle){if(!m)continue;const g=m.clone();g.position.set(0,0,0);g.rotation.set(0,0,0);g.visible=true;g.traverse(o=>{o.visible=o.name!='patrone'&&o.name!='nah';o.layers.set(0)});const k=new THREE.Box3().setFromObject(g),z=k.getCenter(V()),d=k.getSize(V());const L=Math.max(d.z,d.x,d.y*2.1);s.add(g);if(i==4){g.rotation.x=Math.PI/2;g.updateMatrixWorld();k.setFromObject(g);k.getCenter(z)}c.position.set(z.x+L*1.55,z.y+L*.24,z.z+L*.2);c.lookAt(z);renderer.setRenderTarget(rt);renderer.clear();renderer.render(s,c);renderer.readRenderTargetPixels(rt,0,0,w,h,b);{const ma=new THREE.MeshBasicMaterial({color:0xffffff}),c2=new Uint8Array(w*h*4);s.overrideMaterial=ma;renderer.clear();renderer.render(s,c);renderer.readRenderTargetPixels(rt,0,0,w,h,c2);s.overrideMaterial=null;for(let n=3;n<b.length;n+=4)b[n]=c2[n]}s.remove(g);const e=document.createElement('canvas');e.width=w;e.height=h;const x=e.getContext('2d'),q=x.createImageData(w,h);for(let y=0;y<h;y++)for(let n=0;n<w;n++){const a=((h-1-y)*w+n)*4,o=(y*w+n)*4,f=v=>255*Math.pow(Math.min(1,v/255*3.6),1/2.2);q.data[o]=f(b[a]);q.data[o+1]=f(b[a+1]);q.data[o+2]=f(b[a+2]);q.data[o+3]=b[a+3]}x.putImageData(q,0,0);KL.bilder[i]=e.toDataURL()}
+  renderer.setRenderTarget(al);renderer.setClearColor(cc,ca);rt.dispose();klassenBild()}
+
+// ---------- Fundsachen ----------
+export const FUND={liste:[],an:true};
+const ART={mun:{n:'Munition',c:[1,.66,.18],m:munKiste,t:45},ver:{n:'Verbandskasten',c:[.25,1,.45],m:verband,t:50},wes:{n:'Schutzweste',c:[.35,.65,1],m:weste,t:70},nach:{n:'Nachschubkiste',c:[1,.45,.12],m:nachschub,t:90}};
+export const fundName=a=>ART[a].n;
+let s_=1;const r=()=>{s_=(s_*48271)%2147483647;return(s_-1)/2147483646};
+const imHaus=(x,z,a)=>SPEZ.some(s=>x>s.b[0]-a&&x<s.b[1]+a&&z>s.b[2]-a&&z<s.b[3]+a)||bauten.some(b=>!b.spez&&b.box&&x>b.box[0]-a&&x<b.box[1]+a&&z>b.box[4]-a&&z<b.box[5]+a&&b.box[2]<hoehe(x,z)+2.5);
+export function fundAufbau(){s_=4711;const l=FUND.liste=[];const dazu=(a,x,y,z)=>l.push({i:l.length,a,x,y,z,da:true,t:0,ry:r()*6.28});const art=()=>{const q=r();return q<.5?'mun':q<.79?'ver':'wes'};
+  for(const [x,z] of[[-22,-50],[-226,20],[116,-430],[-290,130],[46,54],[-1040,-560],[-430,246],[-90,-330],[136,300],[110,-90],[420,-30],[-400,-960],[460,-170],[520,250],[-560,-250],[1100,-250],[130,-160],[-150,330],[590,470],[-500,500]]){let X=x,Z=z;for(let i=0;i<40&&imHaus(X,Z,1.4);i++){const a=i*2.4;X=x+Math.cos(a)*(2+i*.6);Z=z+Math.sin(a)*(2+i*.6)}if(hoehe(X,Z)>WY)dazu('nach',X,hoehe(X,Z),Z)}
+  for(const s of strassen()){if(r()>.62)continue;const L=Math.hypot(s.x1-s.x0,s.z1-s.z0),t=18+r()*Math.max(1,L-36),e=r()<.5?-1:1,o=e*(s.b+2.5),x=s.q?s.x0+t:s.x0+o,z=s.q?s.z0+o:s.z0+t;if(!imHaus(x,z,.5)&&hoehe(x,z)>WY)dazu(art(),x,hoehe(x,z),z)}
+  // Im Erdgeschossflur mancher Häuser
+  for(const s of SPEZ){const q=s.o;if(q.nz<4||q.ns<1||q.rohbau||q.halle||q.leer||r()>.24)continue;const X=q.x-q.nx*q.bay/2,Z=q.z-q.nz*q.bay/2,i=Math.floor(r()*q.nx),a=X+(i+.5)*q.bay-q.x,b=Z+2.5*q.bay-q.z,k=s.k,p=!k?[a,b]:k==1?[b,-a]:k==2?[-a,-b]:[-b,a];dazu(art(),q.x+p[0],(q.y||0)+.21,q.z+p[1])}}
+let netze,uhr=0;const _o=new THREE.Object3D();
+function netzeBauen(){netze={};const g=new THREE.RingGeometry(.42,.5,40);g.rotateX(-Math.PI/2);for(const [a,q] of Object.entries(ART)){const e=q.m().eins().children[0],x=new THREE.InstancedMesh(e.geometry,e.material,80);x.count=0;x.frustumCulled=false;x.castShadow=x.receiveShadow=true;x.layers.set(1);scene.add(x);const y=new THREE.InstancedMesh(g,new THREE.MeshBasicMaterial({color:new THREE.Color(...q.c).multiplyScalar(1.6),transparent:true,opacity:.55,depthWrite:false,blending:THREE.AdditiveBlending}),80);y.count=0;y.frustumCulled=false;y.renderOrder=4;scene.add(y);netze[a]=[x,y]}}
+export function fundSchritt(dt,p,nimm){if(!FUND.an)return;for(const f of FUND.liste){if(!f.da){if(f.t>0&&(f.t-=dt)<=0&&!f.fremd){f.da=true}continue}if(p&&Math.abs(f.x-p.x)<1.25&&Math.abs(f.z-p.z)<1.25&&Math.abs(f.y+.8-p.y)<1.7)nimm(f)}}
+export const fundWeg=f=>{f.da=false;f.t=ART[f.a].t;uhr=0};
+export function fundBild(dt){uhr-=dt;if(uhr>0)return;uhr=.3;if(!netze)netzeBauen();const n={};for(const a in netze)n[a]=0;if(FUND.an)for(const f of FUND.liste){if(!f.da)continue;const d=(f.x-cam.position.x)**2+(f.z-cam.position.z)**2+(f.y-cam.position.y)**2;if(d>12000||n[f.a]>=80)continue;const k=n[f.a]++;_o.position.set(f.x,f.y+.02,f.z);_o.rotation.set(0,f.ry,0);const s=f.a=='nach'?1:.95;_o.scale.setScalar(s);_o.updateMatrix();netze[f.a][0].setMatrixAt(k,_o.matrix);_o.position.y+=.03;_o.scale.setScalar(f.a=='nach'?1.7:1);_o.updateMatrix();netze[f.a][1].setMatrixAt(k,_o.matrix)}
+  for(const a in netze)for(const m of netze[a]){m.count=n[a];m.instanceMatrix.needsUpdate=true}}

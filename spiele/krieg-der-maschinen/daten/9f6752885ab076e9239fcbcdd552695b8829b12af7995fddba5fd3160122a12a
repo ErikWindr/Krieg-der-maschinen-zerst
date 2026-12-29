@@ -1,0 +1,61 @@
+// Untergang der Maschinen: Jede bricht auf ihre Art zusammen. Haltungen als Schlüsselbilder, der tiefste Punkt des Körpers liegt immer auf dem Boden
+import {THREE,V,rnd,cam,scene} from './kern.js';
+import {explosion,R,W,PH} from './bauten.js';
+import {MM} from './fahrzeuge.js';
+import {hoehe} from './gelaende.js';
+import * as fx from './fx.js';
+const PI=Math.PI,Q=(x=0,y=0,z=0,o='YXZ')=>new THREE.Quaternion().setFromEuler(new THREE.Euler(x,y,z,o)),gl=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
+// ho Hüfthöhe, vo Hüfte vor, n* Rumpf neigen/drehen/kippen, k* Kopf, th/el/ab Arme (heben, beugen, spreizen), f*z f*y Füße, r* ganzer Körper, hub über dem Boden
+const NULL={ho:-.1,vo:0,nx:.03,ny:0,nz:0,kx:0,ky:0,thL:.1,elL:.35,abL:.16,thR:.1,elR:.35,abR:.16,fLz:.12,fLy:0,fRz:-.12,fRy:0,rx:0,ry:0,rz:0,hub:0};
+// Schlüsselbild: [Zeit, Änderungen, Verlauf]; Verlauf a fällt beschleunigt, sonst weich. w Wucht beim Aufschlag, ab löst Teile
+const TOD={
+  // Findling: taumelt zurück, geht auf ein Knie, hebt noch einmal den Kopf und kippt nach vorn
+  findling:{D:4.3,k:[[.20,{nx:-.34,ny:.40,kx:-.40,abL:.75,abR:.6,thR:-.3,fRz:-.95,ho:-.25}],[.75,{nx:.30,ny:-.12,kx:.32,ho:-.60,thL:.55,elL:1.0,abL:.2,abR:.3}],[1.30,{ho:-2.15,fRz:-1.75,fLz:.62,nx:.38,kx:.45,thL:.85,elL:.30,thR:.25},'a',.6],[1.50,{ho:-2.02,nx:.46}],[2.30,{nx:.20,kx:-.35,ny:.14}],[2.95,{nx:.52,kx:.62,thR:-.05,ny:0}],[3.55,{rx:1.38,rz:.10,ho:-1.35,nx:.10,kx:.1,thL:2.4,elL:.5,abL:.45,thR:.2,elR:.5,abR:.12,fLz:-.45,fRz:-1.25},'a',1.2],[3.70,{rx:1.26}],[3.88,{rx:1.44,kx:.05,ky:.5}]]},
+  // Sperber: Triebwerk reißt ihn hoch, ein Flügel bricht weg, er trudelt und schlägt auf
+  sperber:{D:3.7,k:[[.22,{nx:-.2,nz:.3,abL:1.2,abR:.9,thL:.5,ho:-.35,kx:-.3}],[.45,{ho:.05,hub:.5,rz:.22,nx:.15}],[1.05,{hub:3.3,ry:2.4,rz:-.45,rx:.45,abR:1.35,thR:.8,elL:.9,fLz:-.7,fLy:.7,fRz:-.2,fRy:.3},'',0,'fluegelL'],[1.60,{hub:3.5,ry:5.3,rx:1.05,rz:.5,abL:.8,thL:1.4,nx:.3}],[2.12,{hub:0,ry:7.1,rx:1.42,rz:.05,thL:1.9,thR:1.7,nx:-.1,kx:-.3,fLz:-.3,fLy:0},'a',1.7],[2.32,{hub:.45,rx:1.62,ry:7.4}],[2.55,{hub:0,rx:1.45,kx:.1},'a',.5],[3.0,{elL:.35,elR:.35,thL:2.7,thR:.15,abL:.35,abR:.15,ky:-.6,rz:-.04}]]},
+  // Amboss: steht erst stur, die Brust platzt auf, dann fällt er wie ein Baum nach hinten
+  amboss:{D:3.8,k:[[.14,{nx:-.16,ny:-.2}],[.42,{nx:.06,ny:.22,kx:.25,thL:.3,thR:.3,ho:-.2}],[.70,{nx:-.12,ny:-.16,nz:.10}],[1.25,{nx:.12,ny:0,nz:0,kx:.5,thL:.02,thR:.02,elL:.12,elR:.12,abL:.10,abR:.10}],[1.60,{nx:-.14,kx:-.45,rx:-.07,fLz:.2}],[2.55,{rx:-1.46,thL:.9,thR:.75,abL:.9,abR:1.0,nx:.12,fLz:.35,fRz:.05,ho:-.2},'a',1.6],[2.72,{rx:-1.33,thL:.3}],[2.92,{rx:-1.52,thL:.1,thR:.1,abL:1.15,abR:1.25,ho:-.15},'a',.5],[3.4,{ky:.7,elL:.4,fLz:.9,ho:-.6}]]},
+  // Natter: Kurzschluss, die Beine geben nach, sie sackt seitlich weg und zuckt noch
+  natter:{D:3.6,zuck:1,k:[[.12,{nx:-.25,ny:.5,abL:.9,abR:.7}],[.30,{nx:.2,ny:-.5,abL:.4}],[.62,{ho:-1.25,nx:.45,ny:.2,fLz:.9,fRz:-1.0,thL:.8,kx:.4}],[1.15,{ho:-2.35,nx:.85,ny:.55,fLz:1.3,fRz:-1.7,thR:.9,elR:1.2,abL:.7},'a',.5,'handL'],[1.45,{ho:-2.25,nx:.7,nz:-.2}],[1.85,{rz:-1.42,ho:-1.5,nx:.35,nz:-.1,thR:.4,abR:.9,abL:.05,thL:.5,fLz:.7,fRz:-1.1},'a',.9],[1.98,{rz:-1.28}],[2.15,{rz:-1.45,ky:-.6}],[2.9,{elR:.6,ho:-1.2,fRz:-.6}]]},
+  // Mammut: sinkt schwer auf beide Knie, stützt sich ab und stürzt zur Seite
+  mammut:{D:5.0,k:[[.40,{nx:-.18,kx:-.2,abL:.4,abR:.4}],[1.00,{ho:-.75,nx:.22,kx:.2,fRz:-.5}],[1.60,{ho:-1.15,nx:.10,ny:.16,fLz:.3,fRz:-.95}],[2.05,{ho:-2.28,nx:.34,ny:0,fLz:-1.55,fRz:-1.7},'a',1.2],[2.25,{ho:-2.10,nx:.40}],[3.00,{nx:.66,thL:1.05,thR:1.0,elL:.15,elR:.15,kx:.55}],[3.45,{nx:.52,nz:.10,kx:-.15,thL:.8}],[4.20,{rz:1.44,rx:.15,nx:.25,thL:.5,abL:.15,thR:.9,abR:.05,ho:-1.7,fLz:-1.0},'a',1.9],[4.38,{rz:1.32}],[4.58,{rz:1.47,ky:.5},'a',.5]]}};
+for(const a in TOD){const d=TOD[a];let v={...NULL};d.b=[{t:0,p:v}];for(const [t,p,e,w,ab] of d.k){v={...v,...p};d.b.push({t,p:v,e,w,ab})}}
+export const todDauer=a=>TOD[a].D;
+const lage=(a,t)=>{const b=TOD[a].b;let i=0;while(i<b.length-1&&b[i+1].t<=t)i++;if(i==b.length-1)return{...b[i].p};const x=b[i],y=b[i+1],u=(t-x.t)/(y.t-x.t),k=y.e=='a'?u*u*(1.35*u-.35<0?.0+u:u):gl(u),o={};for(const n in x.p)o[n]=x.p[n]+(y.p[n]-x.p[n])*k;return o};
+// ---------- Beginn ----------
+export function beginnen(f){f.ster=0;f.stD=TOD[f.maschine].D;f.abT=[];f.soll=1;f.halt=0;f.wl=0;f.hieb=0;f.stampf=0;f.la=0;f.sal=-1;f.stu=null;f.schZ=f.tarnZ=f.eilZ=0;f.tr=null;f.duese=0;f.dr=0;
+  // Leuchten dieser Maschine flackern und erlöschen, ohne die anderen des gleichen Typs zu berühren
+  const s=f.M.s;f.licht=s.clone();f.licht.onBeforeCompile=s.onBeforeCompile;f.licht.customProgramCacheKey=s.customProgramCacheKey;f.g.traverse(o=>{if(o.isMesh&&o.material===s)o.material=f.licht});
+  fx.druckTon(f.p1,1);fx.krach(f.p1,'blech');const p=f.p1.clone().add(V(0,5.4,0));fx.funken(p,16,14);for(let i=0;i<14;i++)fx.rauch(p.clone(),V(rnd(-7,7),rnd(-1,7),rnd(-7,7)),{g:.7,w:3,L:rnd(.4,1.6),h:i<7?1.6:0,hk:4,al:.6,c:[.16,.15,.14],zug:3,ein:.01})}
+const rampe=(f,y)=>V(rnd(-1.1,1.1),y,rnd(-.9,.9)).applyQuaternion(f.g.quaternion).add(f.g.position);
+export function schritt(f,dt){const d=TOD[f.maschine],a=f.ster,b=f.ster=a+dt,rb=f.rb;if(!rb)return;
+  if(f.f<1)f.f=Math.min(1,f.f+dt/.5);const v=rb.linvel(),br=Math.exp(-dt*(f.maschine=='sperber'&&b<2.9?.9:3.5));if(!f.stK)rb.setLinvel({x:v.x*br,y:v.y,z:v.z*br},true);
+  for(const k of d.b)if(k.t>a&&k.t<=b){if(k.w){f.staubring(k.w*.75);fx.druckTon(f.p1,Math.min(1.6,.6+k.w*.5));fx.krach(f.p1,'blech');if(k.w>1)fx.grollen(f.p1,1);fx.FX.wackel=Math.max(fx.FX.wackel,k.w*.6*Math.min(1,26/(cam.position.distanceTo(f.p1)+8)));fx.splitter(f.p1.clone().add(V(0,.4,0)),Math.round(14*k.w),'beton',8,2);fx.funken(rampe(f,1),12,10)}if(k.ab)loesen(f,k.ab)}
+  // Kurzschlüsse, Funken und Rauch aus den Gelenken
+  if(b<d.D){f.stF=(f.stF||0)-dt;if(f.stF<=0){f.stF=rnd(.05,.22);const p=rampe(f,rnd(1,7));fx.funken(p,5,9);if(Math.random()<.35)fx.knistern(f.p1,.6);if(Math.random()<.4){for(let i=0;i<5;i++)fx.rauch(p.clone(),V(rnd(-3,3),rnd(0,4),rnd(-3,3)),{g:.35,w:1.8,L:rnd(.3,1),h:i<3?1.4:0,hk:6,al:.6,c:[.12,.11,.10],zug:2.5,ein:.01})}}fx.rauch(rampe(f,rnd(3,6)),V(rnd(-.6,.6),rnd(1.5,3),rnd(-.6,.6)),{g:.5,w:2.6,L:rnd(1.2,2.6),al:.4,c:[.09,.085,.08],zug:1,auf:1.6,ein:.1})}
+  if(!f.stK&&b>d.D*.55){f.stK=1;f.kr.setEnabled(false);const e=d.b[d.b.length-1].p,k=f.kl[0];k.setTranslationWrtParent({x:Math.abs(e.rz)>.8?-Math.sign(e.rz)*2.7:0,y:f.t.h[1]+.05,z:Math.abs(e.rx)>.8?Math.sign(e.rx)*2.7:0});k.setEnabled(true);rb.setBodyType(R.RigidBodyType.Fixed,true);PH.neuB=1}
+  // Das Wrack ruht fest auf seiner Unterlage und sackt nach, wenn sie wegbricht
+  if(f.stK){const q=rb.translation();if((f.stU=(f.stU||0)-dt)<=0){f.stU=.35;const h=W.castRay(new R.Ray({x:q.x,y:q.y+2.2,z:q.z},{x:0,y:-1,z:0}),40,true,undefined,undefined,undefined,rb);f.stG=Math.max(hoehe(q.x,q.z),h?q.y+2.2-(h.timeOfImpact??h.toi):-1e9)}if(q.y-f.stG>.3){f.stV=(f.stV||0)+9.8*dt;rb.setTranslation({x:q.x,y:Math.max(f.stG,q.y-f.stV*dt),z:q.z},true)}else f.stV=0}
+  for(const o of f.abT){if(o.r)continue;o.v.y-=9.8*dt;o.p.addScaledVector(o.v,dt);o.q.premultiply(new THREE.Quaternion().setFromAxisAngle(o.ac,o.w*dt));const y=hoehe(o.p.x,o.p.z)+.45;if(o.p.y<y){o.p.y=y;if(Math.abs(o.v.y)<1.6){o.r=1}else{fx.krach(o.p,'blech');fx.funken(o.p,6,6);o.v.y*=-.32;o.v.x*=.5;o.v.z*=.5;o.w*=.4}}}
+  // Zum Schluss geht der Kern hoch, danach liegt das Wrack still
+  if(!f.sterE&&b>=d.D){f.sterE=1;const p=f.md.T.rumpf.g.getWorldPosition(V()),e=f.o.ex;f.g.traverse(o=>{if(o.isMesh){if(o.material.uF){o.userData.weg=true;o.visible=false}o.material=MM.ausgebrannt}});explosion(p,e[0]*.62,e[1]*.7,{eigen:f,brand:false,art:'benzin'});fx.brand(()=>f.rb?f.md.T.rumpf.g.getWorldPosition(V()):null,24,1.6)}}
+function loesen(f,n){const t=f.md.T[n];if(!t||f.abT.some(o=>o.n===n))return;f.g.updateMatrixWorld(true);const p=V(),q=new THREE.Quaternion(),s=V();t.g.matrixWorld.decompose(p,q,s);const r=p.clone().sub(f.p1).setY(0).normalize();f.abT.push({n,p,q,v:r.multiplyScalar(rnd(4,7)).add(V(0,rnd(4,7),0)),ac:V(rnd(-1,1),rnd(-1,1),rnd(-1,1)).normalize(),w:rnd(3,7)});fx.funken(p,18,12);fx.krach(p,'blech');fx.druckTon(p,.6)}
+// ---------- Bild ----------
+const HUF=V(0,4.1,0),A1=1.75,A2=2.02,_p=V(),_q=new THREE.Quaternion(),_m=new THREE.Matrix4(),_e=V(),_k=new THREE.Quaternion(),X=V(1,0,0);
+const ecken=t=>{if(t.eck)return t.eck;const b=new THREE.Box3(),c=new THREE.Box3(),inv=new THREE.Matrix4();t.g.updateMatrixWorld(true);inv.copy(t.g.matrixWorld).invert();t.g.traverse(o=>{if(!o.isMesh||o.isInstancedMesh||!o.geometry?.attributes.position)return;let q=o,s=true;while(q&&q!==t.g){if(!q.visible)s=false;q=q.parent}if(!s)return;o.geometry.boundingBox||o.geometry.computeBoundingBox();b.union(c.copy(o.geometry.boundingBox).applyMatrix4(_m.multiplyMatrices(inv,o.matrixWorld)))});const l=[];if(!b.isEmpty())for(let i=0;i<8;i++)l.push(V(i&1?b.max.x:b.min.x,i&2?b.max.y:b.min.y,i&4?b.max.z:b.min.z).multiplyScalar(.9));return t.eck=l};
+export function bild(f,T,OBEN){const d=TOD[f.maschine],t=Math.min(f.ster,d.D),P=lage(f.maschine,t),nr=x=>Math.sin(t*x*7.3+x)*Math.sin(t*x*3.1);
+  // Zucken: am Anfang alle, die Natter bis zum Schluss
+  const z=(t<.9?.10*(1-t/.9):0)+(d.zuck?.09*(1-t/d.D)*(nr(1.7)>.2?1:.15):.012*(1-t/d.D));P.nx+=z*nr(5);P.ny+=z*nr(6.1);P.nz+=z*nr(4.3);P.kx+=z*1.4*nr(7);P.thL+=z*2.4*nr(6.7);P.thR+=z*2.4*nr(5.3);P.elL+=z*2*nr(8.1);P.elR+=z*2*nr(7.7);
+  const u=gl(f.ster/.25),lehn=Q(P.nx,P.ny,P.nz);for(const k in T){const q=T[k];if(!OBEN.has(k)&&!q.oben)continue;_p.copy(q.g.position).sub(HUF).applyQuaternion(lehn).add(HUF);_p.y+=P.ho;_p.z+=P.vo;q.g.position.copy(_p);q.g.quaternion.premultiply(lehn)}
+  const be=T.becken.g;be.position.y+=P.ho;be.position.z+=P.vo;be.quaternion.premultiply(Q(P.nx*.35,P.ny*.3,P.nz*.5));T.kopf.g.quaternion.multiply(Q(P.kx,P.ky,0));
+  const tq=T.rumpf.g.quaternion;for(const [n,s] of[['L',1],['R',-1]]){const ar=T['arm'+n].g,ha=T['hand'+n].g,th=P['th'+n],el=P['el'+n],ab=P['ab'+n];ar.quaternion.copy(tq).multiply(Q(0,0,s*ab)).multiply(Q(PI/2-th));ha.quaternion.copy(tq).multiply(Q(0,0,s*ab*.6)).multiply(Q(PI/2-th-el));ha.position.set(0,0,1.42).applyQuaternion(ar.quaternion).add(ar.position).addScaledVector(V(0,0,1).applyQuaternion(ha.quaternion),.12);f.md.H[n].krumm?.(.3+.6*gl(t/d.D))}
+  for(const [n,s] of[['L',1],['R',-1]]){const fz=P['f'+n+'z'],fy=P['f'+n+'y'],F=V(s*.72,.38+fy,fz),H=V(s*.60,-.10,0).applyQuaternion(be.quaternion).add(be.position),D=F.clone().sub(H),l=Math.max(.7,Math.min(A1+A2-.02,D.length()));D.normalize();const co=Math.max(-1,Math.min(1,(A1*A1+l*l-A2*A2)/(2*A1*l))),kn=V(s*.12,0,1);kn.addScaledVector(D,-kn.dot(D)).normalize();const K=H.clone().addScaledVector(D,A1*co).addScaledVector(kn,A1*Math.sqrt(1-co*co)),E=H.clone().addScaledVector(D,l);
+    const rich=(o,a,b)=>{o.position.copy(a);const e=b.clone().sub(a).normalize(),h=V(0,0,1).addScaledVector(e,-e.z);if(h.lengthSq()<.02)h.set(0,1,0);_m.lookAt(b,a,h.normalize());o.quaternion.setFromRotationMatrix(_m)};rich(T['ober'+n].g,H,K);rich(T['unter'+n].g,K,E);const fu=T['fuss'+n].g;fu.quaternion.copy(Q(Math.max(0,-fz-.6)*.75+fy*.5));fu.position.copy(E).add(V(0,-.36,0).applyQuaternion(fu.quaternion))}
+  // Ganzer Körper: kippen, dann so weit heben, dass der tiefste Punkt aufliegt
+  const G=f.g;G.quaternion.multiply(Q(0,P.ry,0)).multiply(Q(P.rx,0,P.rz));let tief=1e9;for(const k in T){if(f.abT.some(o=>o.n===k))continue;const q=T[k];if(q.folgt)continue;for(const e of ecken(q)){const y=_e.copy(e).multiplyScalar(q.g.scale.x).applyQuaternion(q.g.quaternion).add(q.g.position).applyQuaternion(G.quaternion).y;if(y<tief)tief=y}}
+  const fall=Math.min(1,(Math.abs(P.rx)+Math.abs(P.rz))/1.4);if(tief<1e8)G.position.y+=(-tief-.08*fall)*u+P.hub;
+  // Der Schwerpunkt bleibt beim Fallen ungefähr, wo er war: Die Füße rutschen etwas weg
+  G.position.addScaledVector(V(P.rz>0?1:-1,0,0).applyQuaternion(f.q1),Math.abs(Math.sin(P.rz))*1.1*(Math.abs(P.rz)>.6?1:Math.abs(P.rz)/.6));G.position.addScaledVector(V(0,0,-1).applyQuaternion(f.q1),Math.sin(P.rx)*1.1);
+  f.licht.emissiveIntensity=t>=d.D*.86?0:(nr(3)>-.15?1:.1)*4*(1-t/d.D);
+  // Abgerissene Teile fliegen für sich
+  if(f.abT.length){_k.copy(G.quaternion).invert();for(const o of f.abT){const g=T[o.n].g;g.position.copy(o.p).sub(G.position).applyQuaternion(_k);g.quaternion.copy(_k).multiply(o.q)}}}
