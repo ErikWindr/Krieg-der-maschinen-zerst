@@ -1,0 +1,32 @@
+// Spielebibliothek: unterschriebener Katalog vom Server, Spiele laden, prüfen, starten und entfernen
+const fs=require('fs'),fsp=fs.promises,path=require('path'),crypto=require('crypto');
+const {holen,echt,server,sicherName}=require('./neu.js');const S=global.STAND;
+const SP=path.join(S.daten,'spiele'),BI=path.join(S.daten,'bilder'),MIT=path.join(__dirname,'launcher','katalog'),MERK=path.join(S.daten,'katalog.txt');
+const sha=b=>crypto.createHash('sha256').update(b).digest('hex'),ID=/^[a-z0-9-]{2,30}$/,VER=/^[0-9.]{1,12}$/,BILD=/^[0-9a-f]{64}$/;
+let K=null,frisch=false;
+const gueltig=k=>k&&Array.isArray(k.spiele)&&k.spiele.length<200&&k.spiele.every(s=>ID.test(s.id||'')&&typeof s.name==='string'&&VER.test(s.version||''))&&Number.isInteger(k.stand);
+function lokal(){let a=null;try{a=JSON.parse(fs.readFileSync(path.join(MIT,'katalog.json'),'utf8'))}catch{}try{const b=JSON.parse(echt(fs.readFileSync(MERK)).toString('utf8'));if(gueltig(b)&&(!a||b.stand>=a.stand))a=b}catch{}return a||{stand:0,spiele:[],neues:[]}}
+async function katalog(){if(!K)K=lokal();if(!frisch&&server())try{const roh=await holen(server()+'katalog.txt?t='+Date.now(),4e6),k=JSON.parse(echt(roh).toString('utf8'));frisch=true;/* Ein älterer Katalog ersetzt nie einen neueren */if(gueltig(k)&&k.stand>=K.stand){K=k;await fsp.mkdir(S.daten,{recursive:true});await fsp.writeFile(MERK,roh)}}catch{}return K}
+const KDM='krieg-der-maschinen',FLAGGE=path.join(S.daten,'uebernommen.txt');
+// Bis Launcher 10.5 steckte Krieg der Maschinen im Launcher selbst. Diese Dateien gelten weiter, bis das eigene Paket da ist
+const alteOrdner=()=>{const l=[path.join(S.daten,'alt-spiel'),path.join(S.grund,'spiel')];try{for(const d of fs.readdirSync(S.daten).filter(d=>VER.test(d)).sort((a,b)=>S.neuer(a,b)?-1:1))l.unshift(path.join(S.daten,d,'spiel'))}catch{}return l.filter(p=>fs.existsSync(path.join(p,'index.html')))};
+const altSpiel=()=>fs.existsSync(FLAGGE)?null:alteOrdner()[0]||null;
+const merk=id=>S.lesen(path.join(SP,id,'stand.json'));
+const ordner=id=>{if(!ID.test(id||''))return null;const m=merk(id);if(!m||!VER.test(m.version||''))return id===KDM?altSpiel():null;const p=path.join(SP,id,m.version);return S.lesen(path.join(p,'version.json'))?.id===id?p:id===KDM?altSpiel():null};
+const installiert=id=>{const p=ordner(id);return p?S.lesen(path.join(p,'version.json'))?.version||'10.5':null};
+// Bilder: mitgeliefert, schon geladen oder jetzt vom Server; Name ist die Prüfsumme
+async function bild(h){if(!BILD.test(h))return null;for(const p of[path.join(MIT,h+'.jpg'),path.join(BI,h+'.jpg')])if(fs.existsSync(p))return p;const b=await holen(server()+'bilder/'+h+'.jpg',5e6);if(sha(b)!==h)throw new Error('Prüfsumme');await fsp.mkdir(BI,{recursive:true});const p=path.join(BI,h+'.jpg');await fsp.writeFile(p,b);return p}
+const an=new Set();
+async function installieren(id,melde){if(!ID.test(id)||an.has(id)||!K?.spiele.some(s=>s.id===id&&s.paket))throw new Error('unbekannt');an.add(id);try{const u=server()+'spiele/'+id+'/',m=JSON.parse(echt(await holen(u+'neu.txt?t='+Date.now(),2e6)).toString('utf8'));
+  // Die Unterschrift gilt für genau dieses Spiel, ein anderes Paket kann nicht untergeschoben werden
+  if(m.id!==id||!VER.test(m.version||'')||!Array.isArray(m.dateien)||m.dateien.length>5000)throw new Error('Liste ungültig');const alt=installiert(id);if(alt&&S.neuer(alt,m.version))throw new Error('Liste veraltet');for(const [n,h,g] of m.dateien)if(!sicherName(n)||!BILD.test(h)||!(g>=0&&g<3e8))throw new Error('Liste ungültig');
+  const neu=path.join(SP,id,'.neu'),ges=m.dateien.reduce((a,x)=>a+x[2],0)||1;let n=0;await fsp.rm(neu,{recursive:true,force:true});await fsp.mkdir(neu,{recursive:true});melde(0,ges);const l=m.dateien.slice(),vor=[ordner(id),...(id===KDM?alteOrdner():[])].filter(Boolean);
+  const los=async()=>{while(l.length){const [na,h,g]=l.pop(),z=path.join(neu,...na.split('/'));if(!z.startsWith(neu+path.sep))throw new Error('Pfad');await fsp.mkdir(path.dirname(z),{recursive:true});let b=null;for(const q of vor){if(b)break;try{const x=await fsp.readFile(path.join(q,...na.split('/')));if(sha(x)===h){b=x;n+=g;melde(n,ges)}}catch{}}for(let v=0;v<3&&!b;v++){let t=0;try{b=await holen(u+'daten/'+h,g+1,300000,x=>{t+=x;n+=x;melde(n,ges)});if(sha(b)!==h)throw new Error('Prüfsumme')}catch(e){b=null;n-=t;if(v===2)throw e;await new Promise(r=>setTimeout(r,800*(v+1)))}}await fsp.writeFile(z,b)}};await Promise.all([1,2,3,4].map(los));
+  const v=S.lesen(path.join(neu,'version.json'));if(v?.id!==id||v?.version!==m.version)throw new Error('Paket unvollständig');const ziel=path.join(SP,id,m.version);await fsp.rm(ziel,{recursive:true,force:true});await fsp.rename(neu,ziel);await fsp.writeFile(path.join(SP,id,'stand.json'),JSON.stringify({version:m.version,seit:Date.now()}));
+  for(const d of await fsp.readdir(path.join(SP,id)))if(VER.test(d)&&d!==m.version)await fsp.rm(path.join(SP,id,d),{recursive:true,force:true}).catch(()=>{});if(id===KDM)await aufraeumen();return m.version}finally{an.delete(id)}}
+async function aufraeumen(){await fsp.writeFile(FLAGGE,'1');await fsp.rm(path.join(S.daten,'alt-spiel'),{recursive:true,force:true}).catch(()=>{});for(const d of await fsp.readdir(S.daten))if(VER.test(d)&&S.neuer(S.version,d))await fsp.rm(path.join(S.daten,d,'spiel'),{recursive:true,force:true}).catch(()=>{})}
+const uebernehmen=()=>!merk(KDM)&&altSpiel()?KDM:null;
+async function entfernen(id){if(!ID.test(id)||an.has(id))return false;const p=path.join(SP,id);if(!p.startsWith(SP+path.sep))return false;await fsp.rm(p,{recursive:true,force:true});if(id===KDM)await aufraeumen();return true}
+async function liste(neuLaden){if(neuLaden)frisch=false;const k=await katalog();return{stand:k.stand,neues:k.neues||[],spiele:k.spiele.map(s=>({...s,inst:installiert(s.id),alt:!!(installiert(s.id)&&S.neuer(s.version,installiert(s.id))),laedt:an.has(s.id)}))}}
+const name=id=>K?.spiele.find(s=>s.id===id)?.name||null;
+module.exports={name,uebernehmen,liste,installieren,entfernen,ordner,bild};

@@ -1,0 +1,15 @@
+// Das Programm selbst erneuern: Installer in Teilen laden, Unterschrift und Prüfsummen prüfen, starten
+const fs=require('fs'),fsp=fs.promises,path=require('path'),crypto=require('crypto'),{spawn}=require('child_process'),{app}=require('electron');
+const {holen,echt,server}=require('./neu.js'),S=global.STAND,NAME='KWW GAMES.exe',MERK=path.join(S.daten,'umzug.json');
+const sha=b=>crypto.createHash('sha256').update(b).digest('hex'),HA=/^[0-9a-f]{64}$/;
+// Nur das alte Programm zieht um, und höchstens zweimal von selbst
+const noetig=()=>path.basename(process.execPath).toLowerCase()!==NAME.toLowerCase()&&(S.lesen(MERK)?.versuche||0)<2;
+async function laden(melde){const u=server();if(!u)throw new Error('kein Server');const m=JSON.parse(echt(await holen(u+'installer/neu.txt?t='+Date.now(),1e5)).toString('utf8'));
+  if(m.id!=='installer'||!HA.test(m.sha||'')||!Array.isArray(m.teile)||!m.teile.length||m.teile.length>40||!m.teile.every(([h,g])=>HA.test(h)&&g>0&&g<5e7))throw new Error('Liste ungültig');
+  const ges=m.teile.reduce((a,t)=>a+t[1],0),l=[];let n=0;melde(0,ges);for(const [h,g] of m.teile){let b=null;for(let v=0;v<3&&!b;v++){let t=0;try{b=await holen(u+'installer/'+h,g+1,600000,x=>{t+=x;n+=x;melde(n,ges)});if(sha(b)!==h)throw new Error('Prüfsumme')}catch(e){b=null;n-=t;if(v===2)throw e;await new Promise(r=>setTimeout(r,1000*(v+1)))}}l.push(b)}
+  const alles=Buffer.concat(l);if(sha(alles)!==m.sha)throw new Error('Prüfsumme');const d=await fsp.mkdtemp(path.join(app.getPath('temp'),'kww-')),p=path.join(d,'KWW-GAMES-Installer.exe');await fsp.writeFile(p,alles);return p}
+async function starten(p){const x=S.lesen(MERK,{});await fsp.writeFile(MERK,JSON.stringify({versuche:(x?.versuche||0)+1}));
+  await new Promise((ok,nein)=>{const k=spawn(p,[],{detached:true,stdio:'ignore',cwd:path.dirname(p),env:{...process.env,KWW_ALT:path.dirname(process.execPath)}});k.once('error',nein);k.once('spawn',()=>{k.unref();ok()})})}
+// Geladene Installer nach getaner Arbeit wieder löschen
+async function putzen(){try{const t=app.getPath('temp');for(const d of await fsp.readdir(t))if(/^kww-[A-Za-z0-9]{6}$/.test(d)&&fs.existsSync(path.join(t,d,'KWW-GAMES-Installer.exe')))await fsp.rm(path.join(t,d),{recursive:true,force:true}).catch(()=>{})}catch{}}
+module.exports={putzen,noetig,laden,starten};
