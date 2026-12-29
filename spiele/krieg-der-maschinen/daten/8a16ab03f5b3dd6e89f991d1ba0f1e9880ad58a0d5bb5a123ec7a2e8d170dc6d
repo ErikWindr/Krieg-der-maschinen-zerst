@@ -1,0 +1,34 @@
+// Schwachstelle der Transformer: ein glühender Kern in einer Fassung, darüber eine markierte Panzerplatte. Erst wenn die Platte abgeschossen ist, richten Treffer dort mehr an.
+// Überall sonst bleibt der Schaden, wie er war
+import {THREE,V,rnd} from './kern.js';
+import * as fx from './fx.js';
+// seite 1 = Brust, -1 = Rücken; x, y vom Rumpfgelenk aus; r = Radius
+const ORT={findling:[1,.46,.10,.28],sperber:[-1,0,.10,.24],amboss:[-1,0,.15,.33],natter:[1,0,-.10,.23],mammut:[1,0,-.30,.32]};
+export const SW={melde:null,kugel:2.5,spreng:1.5};
+const LAGE=new Map(),_c=V(),_n=V(),_q=new THREE.Quaternion();
+let glM,rdM,plM,mkM,G_;const mats=()=>{if(glM)return;glM=new THREE.MeshStandardMaterial({color:0x2a0d04,emissive:0xe0480e,emissiveIntensity:1.15,roughness:.4});rdM=new THREE.MeshStandardMaterial({color:0x26282b,roughness:.45,metalness:.9});plM=new THREE.MeshStandardMaterial({color:0x4b4d4e,roughness:.68,metalness:.7});mkM=new THREE.MeshStandardMaterial({color:0x8a4a20,emissive:0xb04a10,emissiveIntensity:.22,roughness:.7});
+  const s=new THREE.Shape();for(let i=0;i<6;i++){const a=i/6*Math.PI*2+Math.PI/6;s[i?'lineTo':'moveTo'](Math.cos(a)*1.24,Math.sin(a)*1.24)}s.closePath();const pl=new THREE.ExtrudeGeometry(s,{depth:.16,bevelEnabled:true,bevelSize:.07,bevelThickness:.05,bevelSegments:2});
+  const iv=(a,b)=>{const h=new THREE.Shape();for(let i=0;i<6;i++){const w=i/6*Math.PI*2+Math.PI/6;h[i?'lineTo':'moveTo'](Math.cos(w)*a,Math.sin(w)*a)}h.closePath();const l=new THREE.Path();for(let i=0;i<6;i++){const w=-i/6*Math.PI*2+Math.PI/6;l[i?'lineTo':'moveTo'](Math.cos(w)*b,Math.sin(w)*b)}l.closePath();h.holes.push(l);return new THREE.ExtrudeGeometry(h,{depth:.04,bevelEnabled:false})};
+  // Pfeile zur Mitte: das Zeichen auf der Platte
+  const pf=new THREE.Shape();pf.moveTo(-.20,.80);pf.lineTo(.20,.80);pf.lineTo(0,.42);pf.closePath();
+  G_={kern:new THREE.SphereGeometry(.80,24,14).scale(1,1,.42),ring:new THREE.TorusGeometry(.98,.17,10,30),rippe:new THREE.TorusGeometry(.60,.05,8,24),pl,iv:iv(1.08,.94),pf:new THREE.ExtrudeGeometry(pf,{depth:.04,bevelEnabled:false}),bo:new THREE.CylinderGeometry(.09,.09,.12,8).rotateX(Math.PI/2)}};
+const netz=(g,m,z=0)=>{const x=new THREE.Mesh(g,m);x.position.z=z;x.layers.set(1);x.receiveShadow=true;return x};
+// Aufsetzpunkt auf der wirklichen Oberfläche suchen, einmal je Bauart
+function lage(f){let L=LAGE.get(f.maschine);if(L)return L;const T=f.md.T,[seite,x,y,r]=ORT[f.maschine]||ORT.findling,w=f.md.g,alt=[],pos=w.position.clone(),q=w.quaternion.clone();w.position.set(0,0,0);w.quaternion.identity();for(const k in T){const t=T[k],g=t.g;alt.push([g,g.position.clone(),g.quaternion.clone(),g.scale.clone()]);g.position.copy(t.r.p);g.quaternion.copy(t.r.q);g.scale.setScalar(t.rs||1)}w.updateMatrixWorld(true);
+  const c=new THREE.Vector3(x,T.rumpf.r.p.y+y,0),rc=new THREE.Raycaster();rc.layers.enableAll();let z=null;const l=[];for(const k of['rumpf','kabine'])T[k]?.g.traverse(o=>{if(o.isMesh&&!o.isInstancedMesh&&o.visible&&o.material?.colorWrite!==false&&!o.material?.transparent)l.push(o)});
+  for(const [a,b] of[[0,0],[.6,0],[-.6,0],[0,.6],[0,-.6]]){rc.set(new THREE.Vector3(c.x+a*r,c.y+b*r,seite*9),new THREE.Vector3(0,0,-seite));const h=rc.intersectObjects(l,false)[0];if(h&&(z===null||h.point.z*seite>z*seite))z=h.point.z}
+  c.z=(z??T.rumpf.r.p.z+seite)+seite*r*.10;const m=new THREE.Matrix4().compose(c,_q.setFromAxisAngle(new THREE.Vector3(0,1,0),seite>0?0:Math.PI),new THREE.Vector3(r,r,r)),lo=T.rumpf.g.matrixWorld.clone().invert().multiply(m);L={p:V(),q:new THREE.Quaternion(),s:V(),r};lo.decompose(L.p,L.q,L.s);
+  for(const [g,p,qq,s] of alt){g.position.copy(p);g.quaternion.copy(qq);g.scale.copy(s)}w.position.copy(pos);w.quaternion.copy(q);w.updateMatrixWorld(true);LAGE.set(f.maschine,L);return L}
+export function schwachBauen(f){if(!f.md?.T?.rumpf||!ORT[f.maschine])return;mats();const L=lage(f),g=new THREE.Group();g.userData.fernNetz=1;g.position.copy(L.p);g.quaternion.copy(L.q);g.scale.copy(L.s);const k=new THREE.Group();k.add(netz(G_.ring,rdM,.05),netz(G_.kern,glM,.02),netz(G_.rippe,rdM,.26));for(let i=0;i<4;i++){const b=netz(G_.bo,rdM,.16),a=i*Math.PI/2+.4;b.position.x=Math.cos(a)*1.0;b.position.y=Math.sin(a)*1.0;k.add(b)}
+  const p=new THREE.Group();p.add(netz(G_.pl,plM,.30),netz(G_.iv,rdM,.49));for(let i=0;i<3;i++){const x=netz(G_.pf,mkM,.50);x.rotation.z=i*Math.PI*2/3;p.add(x)}p.children[0].castShadow=true;g.add(k,p);f.md.T.rumpf.g.add(g);
+  f.sw={g,k,p,r:L.r,hp:(f.t.hp||1500)*.07,voll:(f.t.hp||1500)*.07,offen:false}}
+// Nur in Robotergestalt sichtbar, in Fahrzeugform liegt sie innen
+export function schwachBild(f){const s=f.sw;if(!s)return;const an=f.f>.8&&!(f.tarnZ>0);if(s.g.visible!==an)s.g.visible=an;if(an&&s.p.visible===s.offen)s.p.visible=!s.offen;if(an&&s.zit>0){s.zit-=.016;s.p.position.x=Math.sin(s.zit*90)*.05*s.zit*5}}
+const mitte=f=>{f.sw.g.updateWorldMatrix(true,false);_c.setFromMatrixPosition(f.sw.g.matrixWorld);_n.set(0,0,1).transformDirection(f.sw.g.matrixWorld);return _c};
+export const schwachOrt=f=>f.sw?mitte(f).clone():null;
+// Schuss: 0 daneben, 1 Platte, 2 offener Kern
+export function schwachSchuss(f,p,d){const s=f.sw;if(!s||f.f<1||f.tot)return 0;const c=mitte(f);if(_n.dot(d)>-.12)return 0;const u=(c.x-p.x)*d.x+(c.y-p.y)*d.y+(c.z-p.z)*d.z;if(u<0)return 0;const a=Math.hypot(p.x+d.x*u-c.x,p.y+d.y*u-c.y,p.z+d.z*u-c.z);return a>s.r*(s.offen?1.6:1.75)?0:s.offen?2:1}
+// Explosion: zählt nur in unmittelbarer Nähe
+export function schwachNah(f,von){const s=f.sw;if(!s||f.f<1||f.tot||!von)return 0;const c=mitte(f),x=von.x-c.x,y=von.y-c.y,z=von.z-c.z;if(x*_n.x+y*_n.y+z*_n.z<-.3||x*x+y*y+z*z>(s.r+1.3)**2)return 0;return s.offen?2:1}
+// Platte beschädigen; funk: auch den Mitspielern sagen. Liefert true, wenn sie gerade abgefallen ist
+export function platteSchaden(f,n,funk=true){const s=f.sw;if(!s||s.offen||!(n>0))return false;if(funk)SW.melde?.(f,n);s.hp-=n;s.zit=.22;if(s.hp>0)return false;s.offen=true;const c=mitte(f).clone(),v=_n.clone();s.p.visible=false;fx.funken(c,22,9);fx.splitter(c,10,'blech',7,.5);fx.von(c,()=>{fx.kl('blech',1.1,{r:.6});fx.kl('stampf',.7,{r:1.3})},1.8,20);for(let i=0;i<8;i++)fx.rauch(c.clone(),v.clone().multiplyScalar(rnd(2,7)).add(V(rnd(-2,2),rnd(-1,2),rnd(-2,2))),{g:.3,w:1.8,L:rnd(.5,1.4),al:.4,c:[.3,.28,.26],zug:2});return true}
