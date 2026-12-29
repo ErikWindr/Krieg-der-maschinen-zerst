@@ -1,0 +1,2 @@
+const {contextBridge,ipcRenderer}=require('electron');
+contextBridge.exposeInMainWorld('launcher',{stand:()=>ipcRenderer.invoke('l-stand'),spielen:()=>ipcRenderer.send('l-spielen'),pruefen:()=>ipcRenderer.send('l-pruefen'),server:a=>ipcRenderer.invoke('l-server',a),installer:()=>ipcRenderer.send('l-installer'),ordner:()=>ipcRenderer.send('l-ordner'),ende:()=>ipcRenderer.send('l-ende'),lage:f=>ipcRenderer.on('l-lage',(e,l)=>f(l))});

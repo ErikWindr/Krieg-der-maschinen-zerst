@@ -1,0 +1,15 @@
+// Freie Plätze zum Erscheinen: je Stadtteil viele Stellen, von denen jedes Mal eine andere gewählt wird
+import {R,W} from './bauten.js';
+import {hoehe,WY,strassen} from './gelaende.js';
+import {SPEZ} from './strom.js';
+// Kleiner Zufall aus einer Zahl, damit alle Mitspieler dieselbe Stelle bekommen
+export const wuerfel=n=>{let z=(Math.abs(Math.round(n))%2147483646)+1;for(let i=0;i<5;i++)z=(z*48271)%2147483647;return()=>{z=(z*48271)%2147483647;return(z-1)/2147483646}};
+const hausNah=(x,z,r)=>SPEZ.some(s=>x>s.b[0]-r&&x<s.b[1]+r&&z>s.b[2]-r&&z<s.b[3]+r);
+const eben=(x,z,r,max)=>{const h=hoehe(x,z);for(const[a,b]of[[r,0],[-r,0],[0,r],[0,-r]])if(Math.abs(hoehe(x+a,z+b)-h)>max)return false;return true};
+// Trocken, eben und mit Abstand zu jedem Haus. Mit koerper wird auch auf Autos, Laternen und Bäume geprüft
+export function frei(x,z,r=2,koerper=true){const h=hoehe(x,z);if(h<WY+.7||hausNah(x,z,r)||!eben(x,z,Math.max(1.5,r),r*.45+.35))return false;if(!koerper)return true;let zu=false;W.intersectionsWithShape({x,y:h+r+.35,z},{x:0,y:0,z:0,w:1},new R.Ball(r),c=>{if(c.isSensor())return true;zu=true;return false});return!zu}
+// Alle brauchbaren Stellen im Umkreis: auf den Straßen und Gehwegen, wo es keine gibt auch im freien Gelände
+export function stellen(mx,mz,r0,r1,o={}){const zz=o.zufall||Math.random,l=[],rob=!!o.rob;for(const s of strassen()){const L=Math.hypot(s.x1-s.x0,s.z1-s.z0);for(let t=9;t<L-8;t+=13){const u=t/L,e=rob?0:(t/13&1?1:-1)*(s.b+1.7),x=s.x0+(s.x1-s.x0)*u+(s.q?0:e),z=s.z0+(s.z1-s.z0)*u+(s.q?e:0),d=Math.hypot(x-mx,z-mz);if(d>=r0&&d<=r1)l.push([x,z,(s.q?Math.PI/2:0)+(zz()<.5?Math.PI:0)])}}
+  if(o.gelaende||l.length<4)for(let i=0;i<60;i++){const a=zz()*6.283,d=r0+(r1-r0)*Math.sqrt(zz());l.push([mx+Math.cos(a)*d,mz+Math.sin(a)*d,zz()*6.283])}
+  for(let i=l.length-1;i>0;i--){const k=Math.floor(zz()*(i+1));[l[i],l[k]]=[l[k],l[i]]}return l}
+export function platz(mx,mz,r0,r1,o={}){const r=o.rob?3:.75;for(const p of stellen(mx,mz,r0,r1,o))if(frei(p[0],p[1],r,o.koerper!==false)&&!(o.weg||[]).some(q=>Math.hypot(q.x-p[0],q.z-p[1])<(o.ab||40)))return p;return null}

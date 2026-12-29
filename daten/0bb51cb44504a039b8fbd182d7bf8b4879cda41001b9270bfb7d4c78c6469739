@@ -1,0 +1,23 @@
+// Hinterhalte im freien Spiel: Orte in der Stadt, an denen Gegner auftauchen
+import {THREE,V,rnd,wahl,cam} from './kern.js';
+import * as B from './bauten.js';
+import {SPEZ} from './strom.js';
+import {hoehe,WY,strassen} from './gelaende.js';
+import {GEG,neu as neuerGegner} from './gegner.js';
+import * as fx from './fx.js';
+let H={};export const haken=h=>{H=h};
+// ---------- Hinterhalte ----------
+const G1=['legion','legion','sturm'],G2=['hund','hund','wespe','wespe'],G3=['legion','legion','reiher'],G4=['waechter','legion','legion'],G5=['hornisse','wespe','wespe','wespe'],G6=['assel','sturm','sturm'],G7=['igel','legion','legion'],G8=['glucke','hund','hund'];
+export const ORTE=[['Marktplatz',-22,-48,G1],['Triumphtor',-212,0,G4],['Hauptbahnhof',-124,-330,G3],['Hafen',116,-442,G6],['Fabrik',46,-440,G4],['Speicher',116,-374,G2],['Hochhäuser',46,-170,G3],['Rohbau',458,108,G1],['Klinikum',116,108,G2],['Plattenbauten',458,250,G6],['Einkaufszentrum',-124,250,G5],['Stadion',-410,288,G7],['Siegessäule',-250,108,G5],['Alte Brücke',180,-68,G4],['Fernsehturm',46,12,G8],['Theater',-90,48,G2],['Parkhaus',458,-34,G1],['Burg',-1030,-560,G7],['Messe',492,108,G6],['Reihenhäuser',-520,-370,G5]].map(([n,x,z,g],i)=>({n,x,z,g,i,r:24,t:0}));
+export const FALLEN={modus:'aus',reihe:[],u:0};
+export const aktiv=()=>FALLEN.modus=='immer';
+const spieler=()=>H.S.fz?H.S.fz.p1:H.S.pos;
+// Im Mehrspieler zählen alle lebenden Mitspieler
+const alle=()=>[...(H.S.tot?[]:[spieler()]),...(H.mit?.()||[])],naechster=o=>{let b=spieler(),d=1e9;for(const p of alle()){const l=Math.hypot(o.x-p.x,o.z-p.z);if(l<d){d=l;b=p}}return[b,d]};
+function spawnOrt(o){const p=naechster(o)[0],l=[];for(let i=0;i<60;i++){const a=rnd(6.283),r=rnd(30,56),x=o.x+Math.cos(a)*r,z=o.z+Math.sin(a)*r,d=Math.hypot(x-p.x,z-p.z);if(d<26||hoehe(x,z)<WY+1||alle().some(q=>Math.hypot(x-q.x,z-q.z)<24))continue;if(SPEZ.some(s=>x>s.b[0]-1.5&&x<s.b[1]+1.5&&z>s.b[2]-1.5&&z<s.b[3]+1.5)||B.bauten.some(b=>!b.spez&&b.box&&x>b.box[0]-1.5&&x<b.box[1]+1.5&&z>b.box[4]-1.5&&z<b.box[5]+1.5))continue;
+    // am liebsten außer Sicht
+    const y=hoehe(x,z)+1.2,v=V(x,y,z).sub(cam.position),L=v.length(),h=B.W.castRay(new B.R.Ray(cam.position,v.divideScalar(L)),L-1,true,undefined,undefined,undefined,undefined,k=>{const e=B.koll.get(k.handle);return !k.isSensor()&&!!(e?.teil||e?.haus)});l.push([h?0:1,rnd(1),x,z]);if(l.filter(q=>!q[0]).length>5)break}l.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);return l[0]?[l[0][2],l[0][3]]:null}
+function fallenSchritt(dt){FALLEN.u-=dt;const r=FALLEN.reihe;if(r.length&&(r[0].t-=dt)<=0){const e=r.shift(),q=spawnOrt(e.o);if(q){const g=neuerGegner(e.a,...q);const p=naechster(e.o)[0].clone();g.sinn.hinweis(p,7)}if(r[0])r[0].t=.55}
+  if(FALLEN.u>0)return;FALLEN.u=.4;for(const o of ORTE){const d=naechster(o)[1];if(o.t>0){if(d>70||o.ein)o.t-=.4;continue}if(d>o.r||H.S.tot&&!H.netz||GEG.liste.filter(g=>!g.tot).length>8)continue;o.t=o.ein?1e9:150;GEG.gebiet.set(o.x,0,o.z);r.push(...o.g.map((a,i)=>({a,o,t:i?.55:.9})));H.hinweis('Hinterhalt: '+o.n);H.melde?.('Hinterhalt: '+o.n);fx.piep(6,820);fx.piep(6,820);setTimeout(()=>fx.piep(6,1100),180)}}
+export function schritt(dt){if(aktiv())fallenSchritt(dt)}
+export function karte(x,f){if(!aktiv())return;x.lineWidth=2.5;for(const o of ORTE){const [a,b]=f(o);x.strokeStyle=o.t>0?'#8a8a8a':'#ff7a3a';x.beginPath();x.moveTo(a,b-6);x.lineTo(a+5.5,b+4);x.lineTo(a-5.5,b+4);x.closePath();x.stroke()}}

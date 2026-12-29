@@ -1,0 +1,52 @@
+// Klassen mit drei Waffen und fester Munition, dazu Munition und Ausrüstung zum Finden
+import {THREE,V,scene,cam,renderer} from './kern.js';
+import {strassen,hoehe,WY} from './gelaende.js';
+import {dingMat} from './dinge.js';
+import {SPEZ} from './strom.js';
+import {bauten} from './bauten.js';
+import {PASSEND,OPT,H as OH,setzeOptik} from './hand.js';
+import {munKiste,verband,weste,nachschub} from './waffen.js';
+const $=i=>document.getElementById(i);
+// m: Magazin, r: Reserve, lad: Nachladezeit, g: Gruppe (h = aus der Luft, davon höchstens eine je Klasse)
+export const ARS=[
+ {m:1,r:5,lad:2.7,x:'Zieht Wände auf, lenkt auf Gegner'},{m:6,r:12,lad:2.8,x:'Prallt ab, zündet beim Aufschlag'},{m:6,r:0,lad:0,x:'Ankleben, mit Q zünden'},{m:30,r:180,lad:2.05,leer:2.5,x:'Vollautomatisch, vielseitig'},{m:0,r:0,lad:0,x:'Für Wände und Nahkampf',oo:1},{m:5,r:0,lad:0,x:'Setzt Räume in Brand'},
+ {m:2,r:0,lad:0,g:'h',x:'Bombenteppich auf das Ziel'},{m:1,r:0,lad:0,g:'h',x:'Legt einen Block um'},{m:1,r:0,lad:0,g:'h',x:'Schneidet durch Gebäude'},{m:8,r:40,lad:2.6,x:'Acht Kugeln, stark bis 20 m'},{m:8,r:32,lad:3.0,x:'Zielfernrohr, hoher Einzelschaden'},
+ {m:100,r:200,lad:5.2,x:'Viel Feuerkraft, langes Nachladen'},{m:30,r:180,lad:2.3,x:'Sehr schnell, ruhig aus der Hüfte'},{m:17,r:68,lad:1.55,leer:1.8,x:'Rasch gezogen, präzise'},{m:10,r:20,lad:3.7,x:'Durchschlägt Wände und Fahrzeuge'},{m:160,r:320,lad:3.5,x:'Setzt alles bis 17 m in Brand'},
+ {m:300,r:300,lad:5.6,x:'Zersägt Fassaden, braucht Anlauf'},{m:1,r:3,lad:3.3,x:'Größter Sprengkopf für die Schulter'},{m:4,r:0,lad:0,x:'Prallt ab, zündet nach 2,6 s'},{m:6,r:36,lad:2.9,x:'Sechs schwere Treffer'}];
+const VOR=[{n:'Sturm',w:[3,13,18]},{n:'Sprengmeister',w:[17,2,9]},{n:'Fernschütze',w:[14,12,6]},{n:'Abbruch',w:[16,15,2]}];
+export const KL={liste:VOR.map(k=>({n:k.n,w:k.w.slice()})),akt:0,fertig:null,namen:[],bilder:[]};
+export const klasse=()=>KL.liste[KL.akt];
+export const tasche=()=>klasse().w.map(w=>({w,m:ARS[w].m,r:ARS[w].r}));
+const gueltig=k=>k&&typeof k.n=='string'&&Array.isArray(k.w)&&k.w.length==3&&k.w.every(w=>Number.isInteger(w)&&ARS[w])&&new Set(k.w).size==3&&k.w.filter(w=>ARS[w].g).length<2;
+try{const g=JSON.parse(localStorage.getItem('abbruch-klassen')||'null');if(g&&Array.isArray(g.l)&&g.l.length==4&&g.l.every(gueltig)){KL.liste=g.l.map(k=>({n:k.n.slice(0,16),w:k.w}));KL.akt=Math.max(0,Math.min(3,g.a|0))}}catch{}
+const merken=()=>{try{localStorage.setItem('abbruch-klassen',JSON.stringify({l:KL.liste,a:KL.akt}))}catch{}};
+const mun=w=>{const a=ARS[w];return a.oo?'unbegrenzt':a.r?a.m+' + '+a.r+' Schuss':a.m+(a.g?a.m>1?' Einsätze':' Einsatz':' Stück')};
+export function klassenBild(){const k=klasse();$('kltabs').replaceChildren(...KL.liste.map((q,i)=>{const b=document.createElement('button');b.textContent=q.n||'Klasse '+(i+1);b.className=i==KL.akt?'an':'';b.setAttribute('aria-pressed',i==KL.akt);b.onclick=()=>{KL.akt=i;merken();klassenBild()};return b}));if(document.activeElement!==$('klname'))$('klname').value=k.n;
+  $('klliste').replaceChildren(...ARS.map((a,w)=>{const b=document.createElement('button'),s=k.w.indexOf(w);b.className=s>=0?'an':'';b.setAttribute('aria-pressed',s>=0);const t=document.createElement('b');t.textContent=KL.namen[w];const u=document.createElement('span');u.textContent=mun(w);const x=document.createElement('i');x.textContent=a.x;if(KL.bilder[w]){const im=document.createElement('img');im.src=KL.bilder[w];im.alt='';b.append(im)}else{const l=document.createElement('em');l.textContent=a.g?'Luftunterstützung':'';b.append(l)}b.append(t,u,x);if(s>=0){const n=document.createElement('u');n.textContent=s+1;b.append(n)}
+    b.onclick=()=>{const i=k.w.indexOf(w);if(i>=0)k.w.splice(i,1);else{if(a.g)k.w=k.w.filter(q=>!ARS[q].g);if(k.w.length>=3)k.w.shift();k.w.push(w)}merken2();klassenBild()};return b}));
+  $('klopt').replaceChildren(...k.w.filter(w=>PASSEND[w]).map(w=>{const l=document.createElement('label'),s=document.createElement('select');l.append(KL.namen[w]+': ',s);for(const o of PASSEND[w]){const e=document.createElement('option');e.value=o;e.textContent=OPT[o].n;s.append(e)}s.value=OH.opt[w];s.onchange=()=>setzeOptik(w,s.value);return l}));
+  const f=3-k.w.length;$('klok').disabled=f>0;$('klhin').textContent=f>0?'Noch '+f+(f>1?' Waffen':' Waffe')+' auswählen':'Höchstens eine Luftunterstützung je Klasse'}
+const merken2=()=>{if(gueltig(klasse()))merken()};
+export function klassenInit(namen){KL.namen=namen;$('klname').oninput=e=>{klasse().n=e.target.value.slice(0,16);merken2();const b=$('kltabs').children[KL.akt];if(b)b.textContent=klasse().n||'Klasse '+(KL.akt+1)};$('klok').onclick=()=>{$('klassen').close();KL.fertig?.()};$('klassen').addEventListener('cancel',e=>{if($('klok').disabled)e.preventDefault()});klassenBild()}
+// Vorschaubilder: jede Waffe einmal klein rendern
+export function vorschau(modelle){const w=360,h=150,rt=new THREE.WebGLRenderTarget(w,h,{samples:4}),s=new THREE.Scene(),c=new THREE.PerspectiveCamera(18,w/h,.01,50);s.environment=scene.environment;s.environmentIntensity=1.5;const l=new THREE.DirectionalLight(0xfff2e0,3.4);l.position.set(3,4,2);s.add(l);const b=new Uint8Array(w*h*4),al=renderer.getRenderTarget(),tm=renderer.toneMapping,ex=renderer.toneMappingExposure,cc=new THREE.Color(),ca=renderer.getClearAlpha();renderer.getClearColor(cc);renderer.setClearColor(0,0);
+  for(const [i,m] of modelle){if(!m)continue;const g=m.clone();g.position.set(0,0,0);g.rotation.set(0,0,0);g.visible=true;g.traverse(o=>{o.visible=o.name!='patrone'&&o.name!='nah';o.layers.set(0)});const k=new THREE.Box3().setFromObject(g),z=k.getCenter(V()),d=k.getSize(V());const L=Math.max(d.z,d.x,d.y*2.1);s.add(g);if(i==4){g.rotation.x=Math.PI/2;g.updateMatrixWorld();k.setFromObject(g);k.getCenter(z)}c.position.set(z.x+L*1.55,z.y+L*.24,z.z+L*.2);c.lookAt(z);renderer.setRenderTarget(rt);renderer.clear();renderer.render(s,c);renderer.readRenderTargetPixels(rt,0,0,w,h,b);{const ma=new THREE.MeshBasicMaterial({color:0xffffff}),c2=new Uint8Array(w*h*4);s.overrideMaterial=ma;renderer.clear();renderer.render(s,c);renderer.readRenderTargetPixels(rt,0,0,w,h,c2);s.overrideMaterial=null;for(let n=3;n<b.length;n+=4)b[n]=c2[n]}s.remove(g);const e=document.createElement('canvas');e.width=w;e.height=h;const x=e.getContext('2d'),q=x.createImageData(w,h);for(let y=0;y<h;y++)for(let n=0;n<w;n++){const a=((h-1-y)*w+n)*4,o=(y*w+n)*4,f=v=>255*Math.pow(Math.min(1,v/255*3.6),1/2.2);q.data[o]=f(b[a]);q.data[o+1]=f(b[a+1]);q.data[o+2]=f(b[a+2]);q.data[o+3]=b[a+3]}x.putImageData(q,0,0);KL.bilder[i]=e.toDataURL()}
+  renderer.setRenderTarget(al);renderer.setClearColor(cc,ca);rt.dispose();klassenBild()}
+
+// ---------- Fundsachen ----------
+export const FUND={liste:[],an:true};
+const ART={mun:{n:'Munition',c:[1,.66,.18],m:munKiste,t:45},ver:{n:'Verbandskasten',c:[.25,1,.45],m:verband,t:50},wes:{n:'Schutzweste',c:[.35,.65,1],m:weste,t:70},nach:{n:'Nachschubkiste',c:[1,.45,.12],m:nachschub,t:90}};
+export const fundName=a=>ART[a].n;
+let s_=1;const r=()=>{s_=(s_*48271)%2147483647;return(s_-1)/2147483646};
+const imHaus=(x,z,a)=>SPEZ.some(s=>x>s.b[0]-a&&x<s.b[1]+a&&z>s.b[2]-a&&z<s.b[3]+a)||bauten.some(b=>!b.spez&&b.box&&x>b.box[0]-a&&x<b.box[1]+a&&z>b.box[4]-a&&z<b.box[5]+a&&b.box[2]<hoehe(x,z)+2.5);
+export function fundAufbau(){s_=4711;const l=FUND.liste=[];const dazu=(a,x,y,z)=>l.push({i:l.length,a,x,y,z,da:true,t:0,ry:r()*6.28});const art=()=>{const q=r();return q<.5?'mun':q<.79?'ver':'wes'};
+  for(const [x,z] of[[-22,-50],[-226,20],[116,-430],[-290,130],[46,54],[-1040,-560],[-430,246],[-90,-330],[136,300],[110,-90],[420,-30],[-400,-960],[460,-170],[520,250],[-560,-250],[1100,-250],[130,-160],[-150,330],[590,470],[-500,500]]){let X=x,Z=z;for(let i=0;i<40&&imHaus(X,Z,1.4);i++){const a=i*2.4;X=x+Math.cos(a)*(2+i*.6);Z=z+Math.sin(a)*(2+i*.6)}if(hoehe(X,Z)>WY)dazu('nach',X,hoehe(X,Z),Z)}
+  for(const s of strassen()){if(r()>.62)continue;const L=Math.hypot(s.x1-s.x0,s.z1-s.z0),t=18+r()*Math.max(1,L-36),e=r()<.5?-1:1,o=e*(s.b+2.5),x=s.q?s.x0+t:s.x0+o,z=s.q?s.z0+o:s.z0+t;if(!imHaus(x,z,.5)&&hoehe(x,z)>WY)dazu(art(),x,hoehe(x,z),z)}
+  // Im Erdgeschossflur mancher Häuser
+  for(const s of SPEZ){const q=s.o;if(q.nz<4||q.ns<1||q.rohbau||q.halle||q.leer||r()>.24)continue;const X=q.x-q.nx*q.bay/2,Z=q.z-q.nz*q.bay/2,i=Math.floor(r()*q.nx),a=X+(i+.5)*q.bay-q.x,b=Z+2.5*q.bay-q.z,k=s.k,p=!k?[a,b]:k==1?[b,-a]:k==2?[-a,-b]:[-b,a];dazu(art(),q.x+p[0],(q.y||0)+.21,q.z+p[1])}}
+let netze,uhr=0;const _o=new THREE.Object3D();
+function netzeBauen(){netze={};const g=new THREE.RingGeometry(.42,.5,40);g.rotateX(-Math.PI/2);for(const [a,q] of Object.entries(ART)){const e=q.m().eins().children[0],x=new THREE.InstancedMesh(e.geometry,e.material,80);x.count=0;x.frustumCulled=false;x.castShadow=x.receiveShadow=true;x.layers.set(1);scene.add(x);const y=new THREE.InstancedMesh(g,new THREE.MeshBasicMaterial({color:new THREE.Color(...q.c).multiplyScalar(1.6),transparent:true,opacity:.55,depthWrite:false,blending:THREE.AdditiveBlending}),80);y.count=0;y.frustumCulled=false;y.renderOrder=4;scene.add(y);netze[a]=[x,y]}}
+export function fundSchritt(dt,p,nimm){if(!FUND.an)return;for(const f of FUND.liste){if(!f.da){if(f.t>0&&(f.t-=dt)<=0&&!f.fremd){f.da=true}continue}if(p&&Math.abs(f.x-p.x)<1.25&&Math.abs(f.z-p.z)<1.25&&Math.abs(f.y+.8-p.y)<1.7)nimm(f)}}
+export const fundWeg=f=>{f.da=false;f.t=ART[f.a].t;uhr=0};
+export function fundBild(dt){uhr-=dt;if(uhr>0)return;uhr=.3;if(!netze)netzeBauen();const n={};for(const a in netze)n[a]=0;if(FUND.an)for(const f of FUND.liste){if(!f.da)continue;const d=(f.x-cam.position.x)**2+(f.z-cam.position.z)**2+(f.y-cam.position.y)**2;if(d>12000||n[f.a]>=80)continue;const k=n[f.a]++;_o.position.set(f.x,f.y+.02,f.z);_o.rotation.set(0,f.ry,0);const s=f.a=='nach'?1:.95;_o.scale.setScalar(s);_o.updateMatrix();netze[f.a][0].setMatrixAt(k,_o.matrix);_o.position.y+=.03;_o.scale.setScalar(f.a=='nach'?1.7:1);_o.updateMatrix();netze[f.a][1].setMatrixAt(k,_o.matrix)}
+  for(const a in netze)for(const m of netze[a]){m.count=n[a];m.instanceMatrix.needsUpdate=true}}

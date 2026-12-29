@@ -1,0 +1,29 @@
+// Weltweites Spiel: Der Rechner des Gastgebers wird über den eigenen Router erreichbar gemacht (UPnP).
+// Es geht nur um einen Port, nur auf ausdrücklichen Wunsch, und die Freigabe wird beim Schließen wieder entfernt.
+const dgram=require('dgram'),http=require('http'),os=require('os');
+const priv=a=>/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|127\.)/.test(a),cgn=a=>/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(a);
+const v4=()=>Object.values(os.networkInterfaces()).flat().filter(i=>i.family==='IPv4'&&!i.internal).map(i=>i.address);
+const v6=()=>Object.values(os.networkInterfaces()).flat().filter(i=>i.family==='IPv6'&&!i.internal&&/^[23]/.test(i.address)).map(i=>i.address);
+// Router suchen: Rundruf im Heimnetz, Antworten zählen nur von privaten Adressen
+function suchen(ms=2600,ziel='239.255.255.250',port=1900,adr=v4()){return new Promise(ok=>{const da=new Map(),so=[];for(const a of adr.length?adr:['0.0.0.0']){const s=dgram.createSocket('udp4');so.push(s);s.on('error',()=>{});s.on('message',(m,r)=>{const l=/^location:\s*(\S+)/im.exec(m.toString('latin1'));if(!l)return;try{const u=new URL(l[1]);if(u.protocol==='http:'&&u.hostname===r.address&&priv(u.hostname))da.set(u.href,a)}catch{}});
+    s.bind(0,a,()=>{for(const st of['urn:schemas-upnp-org:device:InternetGatewayDevice:1','urn:schemas-upnp-org:device:InternetGatewayDevice:2','urn:schemas-upnp-org:service:WANIPConnection:1'])s.send('M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 2\r\nST: '+st+'\r\n\r\n',port,ziel,()=>{})})}
+  setTimeout(()=>{for(const s of so)try{s.close()}catch{}ok([...da].map(([u,a])=>({u,a})))},ms)})}
+function anfrage(url,o={},text){return new Promise((ok,nein)=>{const r=http.request(url,{timeout:5000,...o},a=>{let d='';a.setEncoding('utf8');a.on('data',c=>{d+=c;if(d.length>400e3)r.destroy(new Error('zu groß'))});a.on('end',()=>ok({s:a.statusCode,d}))});r.on('timeout',()=>r.destroy(new Error('Zeit')));r.on('error',nein);r.end(text)})}
+const feld=(x,n)=>(new RegExp('<(?:\\w+:)?'+n+'>\\s*([^<]*?)\\s*</').exec(x)||[])[1];
+const esc=s=>String(s).replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]));
+async function dienste(g){const {d}=await anfrage(g.u),basis=new URL(feld(d,'URLBase')||g.u,g.u);if(basis.hostname!==new URL(g.u).hostname)return null;const l={};for(const m of d.matchAll(/<service>([\s\S]*?)<\/service>/g)){const t=feld(m[1],'serviceType'),c=feld(m[1],'controlURL');if(!t||!c)continue;const u=new URL(c,basis);if(u.hostname!==basis.hostname)continue;if(/:WAN(IP|PPP)Connection:\d$/.test(t))l.nat=l.nat||{t,u:u.href};if(/:WANIPv6FirewallControl:\d$/.test(t))l.f6={t,u:u.href}}return l.nat||l.f6?{...l,a:g.a}:null}
+async function ruf(s,n,p={}){const k='<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:'+n+' xmlns:u="'+s.t+'">'+Object.entries(p).map(([a,b])=>'<'+a+'>'+esc(b)+'</'+a+'>').join('')+'</u:'+n+'></s:Body></s:Envelope>';const r=await anfrage(s.u,{method:'POST',headers:{'content-type':'text/xml; charset="utf-8"',soapaction:'"'+s.t+'#'+n+'"','content-length':Buffer.byteLength(k)}},k);if(r.s!==200){const e=new Error(feld(r.d,'errorDescription')||'Fehler '+r.s);e.nr=+feld(r.d,'errorCode')||r.s;throw e}return r.d}
+let offen=null;
+async function oeffnen(port,test){await schliessen();const e={port,intern:port,ip4:null,ip6:null,grund:null,lokal:v4()[0]||''};const gs=await suchen(...(test||[]));let d=null;for(const g of gs){try{d=await dienste(g)}catch{}if(d)break}
+  if(!d){e.grund=gs.length?'router':'kein-upnp'}else{e.lokal=d.a;offen={d,port:null,pin:null,t:null};
+    if(d.nat){let ip=null;try{ip=feld(await ruf(d.nat,'GetExternalIPAddress'),'NewExternalIPAddress')}catch{}
+      if(ip&&(priv(ip)||cgn(ip)||ip==='0.0.0.0'))e.grund='anbieter';
+      else{let p=port;for(let i=0;i<4&&offen.port===null;i++){for(const dauer of[14400,0]){try{await ruf(d.nat,'AddPortMapping',{NewRemoteHost:'',NewExternalPort:p,NewProtocol:'TCP',NewInternalPort:port,NewInternalClient:d.a,NewEnabled:1,NewPortMappingDescription:'Krieg der Maschinen',NewLeaseDuration:dauer});offen.port=p;offen.dauer=dauer;break}catch(x){e.fehler=x.message;if(x.nr!==725&&x.nr!==402)break}}if(offen.port===null)p=port+1+Math.floor(Math.random()*900)}
+        if(offen.port!==null&&ip){e.ip4=ip;e.port=offen.port}else e.grund=offen.port===null?'abgelehnt':'keine-adresse'}}
+    // Anschlüsse ohne eigene IPv4-Adresse (DS-Lite) sind oft noch über IPv6 erreichbar
+    const s6=v6()[0];if(d.f6&&s6){try{const r=await ruf(d.f6,'AddPinhole',{RemoteHost:'',RemotePort:0,InternalClient:s6,InternalPort:port,Protocol:6,LeaseTime:14400});offen.pin=feld(r,'UniqueID');e.ip6=s6}catch{}}
+    if(e.ip4||e.ip6)offen.t=setInterval(()=>erneuern(port),36e5*2);offen.t?.unref?.()}
+  return e}
+async function erneuern(port){const o=offen;if(!o)return;try{if(o.port!==null&&o.dauer)await ruf(o.d.nat,'AddPortMapping',{NewRemoteHost:'',NewExternalPort:o.port,NewProtocol:'TCP',NewInternalPort:port,NewInternalClient:o.d.a,NewEnabled:1,NewPortMappingDescription:'Krieg der Maschinen',NewLeaseDuration:o.dauer})}catch{}try{if(o.pin)await ruf(o.d.f6,'UpdatePinhole',{UniqueID:o.pin,NewLeaseTime:14400})}catch{}}
+async function schliessen(){const o=offen;offen=null;if(!o)return;clearInterval(o.t);try{if(o.port!==null)await ruf(o.d.nat,'DeletePortMapping',{NewRemoteHost:'',NewExternalPort:o.port,NewProtocol:'TCP'})}catch{}try{if(o.pin)await ruf(o.d.f6,'DeletePinhole',{UniqueID:o.pin})}catch{}}
+module.exports={oeffnen,schliessen,offen:()=>!!offen};

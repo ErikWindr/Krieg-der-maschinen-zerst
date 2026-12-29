@@ -1,0 +1,56 @@
+// Strandviertel: Hotels der Dreißigerjahre in Pastell mit Leuchtröhren, Palmenpromenade, Strand, Seebrücke und Boote
+import {THREE,V,scene,NL} from './kern.js';
+import {Bau,FARBE as C} from './bauten.js';
+import {stell,nahe} from './dinge.js';
+import {hoehe,pflanze,WY,BUCHT} from './gelaende.js';
+import {BOOT} from './leben.js';
+import {yacht} from './schiffe.js';
+import {Objekt,Modell,FM,profil,laterne,Fahrzeug} from './fahrzeuge.js';
+import {R} from './bauten.js';
+import {vormerken} from './strom.js';
+const PI=Math.PI;
+// ---------- Leuchtröhren: ein gemeinsames Netz, jede Röhre hängt am nächstgelegenen Bauteil und fällt mit ihm ----------
+const MAX=700,_m=new THREE.Matrix4(),_q=new THREE.Quaternion(),NUL=new THREE.Matrix4().makeScale(0,0,0),E1=V(1,1,1);let netz=null,liste=[],tafeln=[];
+export const NEON={value:0};
+function netzBauen(){const g=new THREE.BoxGeometry(1,1,1),m=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.35});m.userData.neon=NEON;m.onBeforeCompile=s=>{s.uniforms.uNe=NEON;s.fragmentShader='uniform float uNe;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=vColor*uNe;').replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=mix(vec3(.75),diffuseColor.rgb,.55);')};m.customProgramCacheKey=()=>'neon';netz=new THREE.InstancedMesh(g,m,MAX);netz.setColorAt(0,new THREE.Color(1,1,1));netz.frustumCulled=false;netz.count=0;netz.userData.keinAO=true;scene.add(netz)}
+export function strandLeer(){liste=[];for(const t of tafeln){scene.remove(t.netz);t.netz.geometry.dispose();t.netz.material.map.dispose();t.netz.material.dispose()}tafeln=[];if(netz)netz.count=0}
+const zeig=e=>{if(e.netz){e.netz.visible=true;e.netz.position.copy(e.p);e.netz.quaternion.copy(e.q);return}_m.compose(e.p,e.q,e.g);netz.setMatrixAt(e.i,_m);netz.instanceMatrix.needsUpdate=true},aus=e=>{if(e.netz){e.netz.visible=false;return}netz.setMatrixAt(e.i,NUL);netz.instanceMatrix.needsUpdate=true};
+function roehre(s,x,y,z,sx,sy,sz,f){if(liste.length>=MAX)return;const e={s,p:V(x,y,z),q:new THREE.Quaternion(),g:V(sx,sy,sz),i:liste.length,kaputt:false};liste.push(e);netz.count=liste.length;netz.setColorAt(e.i,new THREE.Color(...f));zeig(e);s.neon.push(e)}
+function tafel(s,t,x,y,z,w,h,f,ry){const c=document.createElement('canvas');c.width=1024;c.height=Math.round(1024*h/w);const k=c.getContext('2d');k.textAlign='center';k.textBaseline='middle';let q=c.height*.86;k.font='700 '+q+'px "Barlow Condensed","Arial Narrow",sans-serif';const b=k.measureText(t).width;if(b>980)k.font='700 '+q*980/b+'px "Barlow Condensed","Arial Narrow",sans-serif';const fa='rgb('+f.map(v=>Math.round(255*Math.pow(v,1/2.2)))+')';k.lineJoin='round';k.strokeStyle='#15181c';k.lineWidth=c.height*.15;k.strokeText(t,512,c.height*.53);k.strokeStyle=fa;k.lineWidth=c.height*.085;k.strokeText(t,512,c.height*.53);k.fillStyle='#fff6ee';k.fillText(t,512,c.height*.53);
+  const m=new THREE.CanvasTexture(c);m.colorSpace=THREE.SRGBColorSpace;m.anisotropy=8;const mt=new THREE.MeshStandardMaterial({map:m,alphaTest:.5,side:THREE.DoubleSide,roughness:.5,emissiveMap:m,emissive:0xffffff,emissiveIntensity:.2}),n=new THREE.Mesh(new THREE.PlaneGeometry(w,h),mt);n.castShadow=true;scene.add(n);const e={s,p:V(x,y,z),q:new THREE.Quaternion().setFromAxisAngle(V(0,1,0),ry),g:E1,netz:n,kaputt:false};tafeln.push(e);zeig(e);s.neon.push(e)}
+// Haus ist fertig gebaut: Röhren an Bauteile hängen
+function binden(s,b){for(const e of s.neon){if(e.kaputt)continue;let n=null,bd=1.9;for(const p of b.t){if(p.st||p.glas)continue;const dx=Math.max(0,Math.abs(p.p.x-e.p.x)-p.h.x),dy=Math.max(0,Math.abs(p.p.y-e.p.y)-p.h.y),dz=Math.max(0,Math.abs(p.p.z-e.p.z)-p.h.z),d=Math.hypot(dx,dy,dz);if(d<bd){bd=d;n=p}}if(!n)continue;const i=n.q.clone().invert(),dq=i.clone().multiply(e.q);
+    n.ex.push({s:0,lp:e.p.clone().sub(n.p).applyQuaternion(i),gr:E1,pool:{set:(_,P,Q)=>{_q.copy(Q).multiply(dq);if(e.netz){e.netz.position.copy(P);e.netz.quaternion.copy(_q)}else{_m.compose(P,_q,e.g);netz.setMatrixAt(e.i,_m);netz.instanceMatrix.needsUpdate=true}},weg:()=>{if(s.z===3)return;e.kaputt=true;aus(e)}}})}}
+export function strandBild(){if(!netz)return;NEON.value=.10+NL.value*3.4;for(const t of tafeln){t.netz.material.emissiveIntensity=.22+NL.value*.95}}
+// ---------- Hotels ----------
+const PA=[[1.05,.80,.78],[.74,.98,.92],[1.05,.95,.72],[.98,.98,.96],[.80,.88,1.05],[1.06,.86,.66],[.90,.84,1.02],[.84,1.0,.82]],NF=[[1,.10,.42],[.05,.85,.80],[1,.36,.06],[.25,.35,1],[.75,.12,1],[1,.72,.12],[.05,1,.45],[1,.16,.22]];
+const HO=[['KORALLE',6,4,0],['AZUR',5,3,1],['FLAMINGO',7,5,0],['SEESTERN',5,3,2],['STRANDPALAIS',7,4,5],['LAGUNE',5,3,3],['SOLARIS',6,5,4],['PALMENHOF',6,3,6]];
+export function strandPlanen(reserve){if(!netz)netzBauen();let z=309;HO.forEach(([n,nx,ns,fi],i)=>{const lx=nx*3,cz=z+lx/2,X=132.5,h=3.25,lz=12,vor=X+lz/2,f=PA[i],nf=NF[fi],y0=hoehe(X,cz),dunkel=f.map(v=>v*.86),akz=PA[(i+3)%8];z+=lx+2.2;
+   const s=vormerken({name:'Hotel '+n[0]+n.slice(1).toLowerCase(),x:X,z:cz,y:y0,nx,nz:4,ns,h,dreh:3,mat:'putz',f:C(...f),f0:C(...dunkel),pfeiler:.85,bruestung:.85,sturz:.55,rahmen:C(.90,.92,.90),nutzung:'hotel',laden:i%3==1?'cafe':'restaurant',eingang:1,attika:.9,vorhang:.6,markise:null,brand:[0,0],
+     zusatz:(b,y)=>{// Mittelbau mit Stufen und Leuchtfinne, Sonnenbänder über den Fenstern. Hier gilt die Lage vor der Drehung: Straßenseite ist -z
+       const fz=cz-lz/2,B_=(sx,sy,sz,dx,yy,dz,l,c,m='putz')=>b.add(m,X+dx,yy,fz+dz,sx,sy,sz,{lvl:l,f:C(...c)});B_(4.6,1.3,.5,0,y+.65,.2,ns+1,f);B_(3.0,1.2,.5,0,y+1.9,.2,ns+2,f);B_(1.5,1.1,.5,0,y+3.05,.2,ns+3,akz);
+       for(let e=1;e<=ns;e++)B_(lx-.5,.14,.75,0,b.Y+e*h-.33,-.45,e-.5,[1.05,1.04,1.0],'beton')},nach:b=>binden(s,b)});
+   if(!s)return;reserve(s.b);s.neon=[];s.nf=nf;const yb=s.y,dach=yb+ns*h;
+   for(let e=1;e<=ns;e++)roehre(s,vor+.86,yb+e*h-.33,cz,.07,.10,lx-.6,e%2?nf:NF[(fi+1)%8]);
+   for(const k of[-1,1]){roehre(s,vor+.07,dach+.65,cz+k*2.32,.06,1.3,.06,nf);roehre(s,vor+.07,dach+1.9,cz+k*1.52,.06,1.2,.06,nf);roehre(s,vor+.07,dach+3.05,cz+k*.78,.06,1.1,.06,nf);roehre(s,vor+.22,yb+ns*h/2+h*.45,cz+k*(lx/2-.12),.06,(ns-1)*h+.6,.06,NF[(fi+1)%8])}roehre(s,vor+.07,dach+3.63,cz,.06,.06,1.6,nf);
+   tafel(s,n,vor+.24,dach+1.25,cz,Math.min(lx*.9,n.length*1.15+1.6),1.75,nf,PI/2)})}
+// ---------- Ausstattung, Strand, Seebrücke ----------
+const boot=(L,farb,art=0)=>({g:null,...{o:yacht(L,farb,art)}}).o;
+export function strandBauen(di,frei){const D=(n,x,z,a=0,o={})=>stell(n,x,hoehe(x,z)+(o.dy||0),z,a,o),r=(i,k)=>{const v=Math.sin(i*127.1+k*311.7)*43758.5453;return v-Math.floor(v)},F=[[.95,.25,.32],[.10,.62,.62],[.96,.66,.14],[.93,.92,.88],[.22,.42,.80]];
+  for(let i=0,z=307;z<488;z+=9.5,i++){pflanze(144.6+r(i,1)*.5,z+r(i,2)*1.6,9+r(i,3)*4,6);pflanze(160.4+r(i,4)*.6,z+4.5+r(i,5)*1.6,10+r(i,6)*4.5,6);if(i%2)pflanze(170+r(i,7)*3,z+r(i,8)*5,8+r(i,9)*5,6)}
+  for(let z=316;z<486;z+=26)laterne(158.3,z,-PI/2);
+  for(let i=0;i<20*di;i++){const z=310+i*8.7;D(['bank','muelleimer','bank','blumenkuebel'][i%4],i%2?163.4:162.6,z,-PI/2)}
+  // Straßencafés vor den Hotels
+  for(let i=0;i<24*di;i++){const z=312+i*7.2,x=142.2;if(r(i,20)<.25)continue;D('schirm',x,z,0,{c:F[i%5]});for(const a of[0,2.1,4.2])D('stuhl',x+Math.cos(a)*.85,z+Math.sin(a)*.85,-a-PI/2);D('bistro',x+.4,z)}
+  // Geparkte Wagen am Bordstein
+  const T=['sport','kombi','sport','suv','auto','gelaende','sport','van'];for(let i=0,z=318;z<480;z+=12.5,i++)if(r(i,30)<.72*di+.1){const x=148.35;new Fahrzeug(T[i%8],x,z,PI)}
+  // Strand: Schirme und Liegen in Reihen, Wachtürme
+  for(let i=0;i<34*di;i++){const z=314+(i%17)*10.2+r(i,40)*2,x=177+Math.floor(i/17)*7+r(i,41)*1.5;if(z>388&&z<408||hoehe(x,z)<-1.6)continue;const c=F[Math.floor(r(i,42)*5)];D('schirm',x,z,0,{c});D('liege',x-.2,z-1.3,-PI/2+.05,{c});D('liege',x-.2,z+1.3,-PI/2-.04,{c})}
+  D('wacht',181,352,-PI/2,{c:[1,.42,.50]});D('wacht',181,446,-PI/2,{c:[.15,.75,.75]});for(let i=0;i<6*di;i++)D('strandball',174+r(i,50)*14,320+r(i,51)*150,0,{c:F[i%5]});
+  // Seebrücke aus Holz
+  const b=new Bau('Seebrücke'),y=.62,Z=398,h=[C(.92,.80,.64),C(.82,.70,.56),C(1,.87,.70)];for(let i=0,x=173;x<240;x+=4,i++){b.add('holz',x,y-.09,Z,3.98,.18,4.4,{lvl:1,f:h[i%3],hp:1.4});const g=hoehe(x,Z);if(i%2==0||g>-1)for(const q of[-1.7,1.7]){const u=Math.min(hoehe(x,Z+q),y-.4)-.3,L=y-.18-u;b.add('holz',x,u+L/2,Z+q,.32,L,.32,{lvl:0,steh:1,boden:1,f:C(.55,.45,.37),hp:1.6})}if(x>182)for(const q of[-2.1,2.1]){b.add('holz',x-1.9,y+.5,Z+q,.12,1,.12,{lvl:2,f:h[1],hp:.8});b.add('holz',x,y+1.0,Z+q,3.98,.08,.14,{lvl:2.5,f:h[0],hp:.7})}}
+  for(let i=0;i<3;i++)for(let k=0;k<2;k++){const x=244+i*4;b.add('holz',x,y-.09,Z-4+k*8,3.98,.18,7.98,{lvl:1,f:h[(i+k)%3],hp:1.4});for(const q of[-3,3]){const u=hoehe(x,Z-4+k*8+q)-.3,L=y-.18-u;b.add('holz',x,u+L/2,Z-4+k*8+q,.34,L,.34,{lvl:0,steh:1,boden:1,f:C(.55,.45,.37),hp:1.6})}}b.fertig();for(const x of[192,214,236])laterne(x,Z+1.9,PI);
+  D('bank',249,398,-PI/2,{dy:y-hoehe(249,398)});stell('schirm',245,y,392,0,{c:F[1]});stell('schirm',245,y,404,0,{c:F[2]});
+  // Boote
+  {const o=new Objekt(boot(9.5,[.30,.03,.03]),BUCHT.x+46,WY+.2,BUCHT.z+22,0,{hp:120,rad:2.6,halt:3e5,schw:3e5,koll:[R.ColliderDesc.cuboid(1.05,.7,3.9).setTranslation(0,.4,0).setDensity(190)],bruch:6e5,ex:[6,180]});o.rb.setBodyType(R.RigidBodyType.KinematicPositionBased,true);o.fahrt=true;const tr=o.treffer.bind(o);o.treffer=(a,b,c)=>{if(o.fahrt&&a>8){o.fahrt=false;o.rb.setBodyType(R.RigidBodyType.Dynamic,true)}tr(a,b,c)};BOOT.o=o;BOOT.y=undefined}
+  for(const [x,z,L,a,f,seg] of[[206,404.8,11,PI/2,[.35,.03,.03],1],[222,391.0,14,-PI/2,[.02,.05,.14],0],[230,405.0,10,PI/2,[.02,.10,.12],1],[268,342,17,.9,[.02,.03,.05],0],[318,372,12,2.4,[.03,.06,.16],1],[212,390.8,9.5,-PI/2,[.05,.05,.06],0]]){const B2=L*.13;new Objekt(boot(L,f,seg),x,WY+.02,z,a,{hp:170,rad:L*.3,fest:true,halt:3e5,koll:[R.ColliderDesc.cuboid(B2,.75,L*.46).setTranslation(0,.4,0).setDensity(180),R.ColliderDesc.cuboid(B2*.7,.6,L*.2).setTranslation(0,1.6,-L*.06).setDensity(60)],bruch:4e5})}}

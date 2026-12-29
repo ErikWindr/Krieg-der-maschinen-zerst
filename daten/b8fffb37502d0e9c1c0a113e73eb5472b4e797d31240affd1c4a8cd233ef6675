@@ -1,0 +1,12 @@
+// Wasser reagiert: Wellenringe im Shader, Spritzer und Gischt, dazu die Tiefe für Waten und Schwimmen
+import {THREE,V,rnd,cam} from './kern.js';
+import {hoehe,WY,wellenSatz} from './gelaende.js';
+import * as fx from './fx.js';
+export const tiefe=(x,z)=>Math.max(0,WY-hoehe(x,z));
+let nr=0;
+// Ein neuer Ring verdrängt den ältesten. st 0 bis 1
+export function welle(x,z,st=.5){const w=wellenSatz.value[nr++%wellenSatz.value.length];w.set(x,z,wellenSatz.zeit,st)}
+// Spritzer: Tropfenfontäne, k 0 bis 2
+export function platsch(p,k=1,v){const d=cam.position.distanceTo(p);if(d>220)return;welle(p.x,p.z,Math.min(1.4,.35+k*.6));const n=Math.round((5+13*k)*Math.min(1,60/(d+12)+.25)),o=V();for(let i=0;i<n;i++){const a=rnd(6.283),s=rnd(.8,3.4)*(.5+k*.7);o.set(p.x+Math.cos(a)*.35*k,WY+.05,p.z+Math.sin(a)*.35*k);fx.rauch(o,V(Math.cos(a)*s+(v?.x||0)*.35,rnd(2.2,5.2)*(.45+k*.5),Math.sin(a)*s+(v?.z||0)*.35),{g:.10+.10*k,w:.7+.6*k,L:rnd(.45,.95),al:.5,c:[.80,.87,.90],zug:.35,auf:-9.5,ein:.02})}if(k>.6)for(let i=0;i<5*k;i++){const a=rnd(6.283);fx.rauch(V(p.x,WY+.1,p.z),V(Math.cos(a)*3*k,rnd(.3,1.4),Math.sin(a)*3*k),{g:.7*k,w:2.2*k,L:rnd(.7,1.5),al:.22,c:[.85,.90,.92],zug:2.2,ein:.05})}fx.platsch?.(p,k)}
+// Bugwelle: in festen Abständen ein Ring, solange sich etwas durch das Wasser bewegt
+export function ziehen(o,x,z,v,st,dt){o.wz_=(o.wz_||0)-dt*(1+v*.35);if(o.wz_<=0){o.wz_=.42;welle(x,z,Math.min(1.2,st*(.25+v*.14)))}}

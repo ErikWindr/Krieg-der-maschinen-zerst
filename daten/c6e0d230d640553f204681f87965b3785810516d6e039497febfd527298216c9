@@ -1,0 +1,25 @@
+// Updates über das Internet: Liste holen, Unterschrift prüfen, nur geänderte Dateien laden, jede Datei prüfen, erst dann umschalten
+const {net}=require('electron'),fs=require('fs'),fsp=fs.promises,path=require('path'),crypto=require('crypto');
+const OEFF=`-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEA/JM5s/t6YvUfOh1kIUMtIhbzZiLho27b0ym9CprcfDw=
+-----END PUBLIC KEY-----`;
+const S=global.STAND,LAUFZEIT=process.versions.electron.split('.')[0];
+const einst=path.join(S.daten,'server.txt');
+function server(){let a='';try{a=fs.readFileSync(einst,'utf8').trim()}catch{}if(!a)a=S.lesen(path.join(S.ordner,'server.json'),{}).adresse||'';return adresse(a)}
+function adresse(a){try{const u=new URL(String(a).trim());if(u.protocol!=='https:'&&!(u.protocol==='http:'&&u.hostname==='127.0.0.1')||u.username||u.password)return'';return u.href.replace(/[^/]*$/,x=>/\./.test(x)?'':x?x+'/':'').replace(/\/?$/,'/')}catch{return''}}
+function setzen(a){const u=adresse(a);if(a&&!u)return{ok:false};fs.mkdirSync(S.daten,{recursive:true});if(u)fs.writeFileSync(einst,u);else try{fs.unlinkSync(einst)}catch{}return{ok:true,adresse:server()}}
+async function holen(u,max,frist=20000,beim){const ab=new AbortController(),t=setTimeout(()=>ab.abort(),frist);try{const r=await net.fetch(u,{signal:ab.signal,cache:'no-store',redirect:'follow'});if(!r.ok)throw new Error('Antwort '+r.status);const l=[];let n=0;for await(const c of r.body){n+=c.length;if(n>max)throw new Error('zu groß');l.push(Buffer.from(c));beim?.(c.length)}return Buffer.concat(l)}finally{clearTimeout(t)}}
+const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+// Dateinamen aus dem Netz: nur einfache Namen unterhalb des Zielordners
+const sicherName=n=>typeof n==='string'&&n.length<160&&/^[A-Za-z0-9ÄÖÜäöüß_.\-/ ]+$/.test(n)&&!n.startsWith('/')&&!n.split('/').some(t=>!t||t==='.'||t==='..');
+async function pruefen(){const u=server();if(!u)return{art:'keinserver'};/* Unterschrift und Liste in einer Datei, damit sie auf dem Server nie auseinanderlaufen */const alles=await holen(u+'neu.txt?t='+Date.now(),2e6),i=alles.indexOf(10);if(i<1||i>300)throw new Error('Unterschrift fehlt');const roh=alles.subarray(i+1);if(!crypto.verify(null,roh,OEFF,Buffer.from(alles.subarray(0,i).toString().trim(),'base64')))throw new Error('Unterschrift stimmt nicht');const m=JSON.parse(roh.toString('utf8'));
+  if(!/^[0-9.]{1,12}$/.test(m.version||'')||!Array.isArray(m.dateien)||m.dateien.length>3000)throw new Error('Liste unlesbar');if(!S.neuer(m.version,S.version))return{art:'aktuell',version:m.version};
+  if(String(m.laufzeit)!==LAUFZEIT)return{art:'installer',version:m.version,adresse:/^https:\/\//.test(m.installer||'')?m.installer:''};for(const [n,h,g] of m.dateien)if(!sicherName(n)||!/^[0-9a-f]{64}$/.test(h)||!(g>=0&&g<3e8))throw new Error('Liste ungültig');return{art:'neu',version:m.version,m,u}}
+async function laden({m,u},melde){const ziel=path.join(S.daten,m.version),neu=path.join(S.daten,'.neu');await fsp.rm(neu,{recursive:true,force:true});await fsp.mkdir(neu,{recursive:true});
+  // Was es schon gibt, wird übernommen, nur der Rest geladen
+  const fehlt=[];for(const [n,h,g] of m.dateien){const z=path.join(neu,...n.split('/'));if(!z.startsWith(neu+path.sep))throw new Error('Pfad');await fsp.mkdir(path.dirname(z),{recursive:true});let da=false;try{const b=await fsp.readFile(path.join(S.ordner,...n.split('/')));if(b.length===g&&sha(b)===h){await fsp.writeFile(z,b);da=true}}catch{}if(!da)fehlt.push([z,h,g])}
+  const ges=fehlt.reduce((a,x)=>a+x[2],0)||1;let n=0;melde(0,ges);const los=async()=>{while(fehlt.length){const [z,h,g]=fehlt.pop();let b=null;for(let v=0;v<3&&!b;v++){let teil=0;try{b=await holen(u+'daten/'+h,g+1,300000,x=>{teil+=x;n+=x;melde(n,ges)});if(sha(b)!==h)throw new Error('Prüfsumme')}catch(e){b=null;n-=teil;if(v===2)throw e;await new Promise(r=>setTimeout(r,800*(v+1)))}}await fsp.writeFile(z,b)}};await Promise.all([1,2,3,4,5].map(los));
+  if(S.lesen(path.join(neu,'version.json'))?.version!==m.version)throw new Error('Stand unvollständig');await fsp.rm(ziel,{recursive:true,force:true});await fsp.rename(neu,ziel);const alt=S.lesen(S.merk)?.version;await fsp.writeFile(S.merk,JSON.stringify({version:m.version,alt:alt||null,gut:false,versuche:0}));
+  // Nur der neue und der vorige Stand bleiben liegen
+  for(const d of await fsp.readdir(S.daten))if(/^[0-9.]+$/.test(d)&&d!==m.version&&d!==alt&&path.join(S.daten,d)!==S.ordner)await fsp.rm(path.join(S.daten,d),{recursive:true,force:true}).catch(()=>{})}
+module.exports={server,setzen,pruefen,laden,sicherName,adresse};

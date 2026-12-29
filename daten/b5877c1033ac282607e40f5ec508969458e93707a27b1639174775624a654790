@@ -1,0 +1,31 @@
+// Mensch gegen Maschine: Ein Spieler ist die Maschine, alle anderen müssen ihn aufhalten. Fehlende Gegner stellt die Armee
+import {platz,wuerfel} from './platz.js';
+import {V,rnd,wahl,cam} from './kern.js';
+import {GEG,NAME,neu} from './gegner.js';
+import {hoehe} from './gelaende.js';
+import {depotStart,einsatzStart,einsatzSchritt,besatzungen} from './einsatz.js';
+import {bestellen} from './transport.js';
+import * as fx from './fx.js';
+export const AK={an:false,netz:false,id:0,m:null,t:0,dauer:480,soll:5,tote:[],pause:0,erg:'',kills:0,ende:null,verb:[]};
+// Startpunkt der Runde. Er wechselt vor jeder Runde, im Mehrspieler aus der Zahl der Runde, damit er bei allen gleich ist
+export const START=[-56,62,Math.PI];let startAlt=[START.slice()];
+export function startWaehlen(saat,mitte=[-40,-20],r=130){const zufall=saat===undefined?Math.random:wuerfel(saat*7+13);if(saat!==undefined)startAlt=[];const p=platz(mitte[0],mitte[1],8,r,{rob:true,koerper:false,zufall,weg:startAlt.map(a=>({x:a[0],z:a[1]})),ab:45});if(p){START[0]=p[0];START[1]=p[1];START[2]=p[2];startAlt.push(p);if(startAlt.length>3)startAlt.shift()}return START}
+// Platz für einen Soldaten in der Nähe des Startpunkts
+export const startZuFuss=()=>{const p=platz(START[0],START[1],12,55)||platz(-22,-20,4,60)||[-22,-20,0];return[p[0],p[1],p[2]]};
+const MARKT=[-22,-20];
+// Verbündete Kampfmaschinen: kommen selten anstelle eines Soldaten und greifen nur den Findling an
+const HELFER=['hornisse','hornisse','reiher','reiher','assel','legion','legion','igel'];AK.anteil=.16;
+export function akStart(netz,id,soll,min=8){Object.assign(AK,{an:true,netz,id,soll,dauer:Math.max(1,min)*60,t:0,tote:[],pause:1.5,kills:0,m:null,fertig:false,verb:[]});GEG.verbuendet=true;GEG.gebiet.set(START[0],0,START[1]);einsatzStart();depotStart(START)}
+export function akAus(){AK.an=false;AK.m=null;AK.tote.length=0;AK.verb.length=0;GEG.verbuendet=false}
+export const rest=()=>{const z=Math.max(0,AK.dauer-AK.t);return Math.floor(z/60)+':'+String(Math.floor(z%60)).padStart(2,'0')};
+export const minuten=()=>{const m=Math.round(AK.dauer/60);return m+(m==1?' Minute':' Minuten')};
+const lebt=()=>GEG.liste.filter(g=>(g.art=='soldat'||g.verb)&&!g.tot&&!g.basis);
+export const leben=()=>AK.m?Math.max(0,AK.m.hp/AK.m.t.hp):0;
+export const zeile=()=>'Gegner '+(lebt().length+besatzungen())+' von '+AK.soll+(AK.tote.length?', nächster in '+Math.ceil(Math.min(...AK.tote))+' s':'')+', noch '+rest();
+// Läuft beim Führenden der Runde: hält die Truppe auf Stärke, Gefallene kommen nach 30 Sekunden zurück
+export function akSchritt(dt,m){if(!AK.an||AK.fertig)return;AK.t+=dt;if(m)AK.m=m;AK.pause-=dt;for(let i=AK.tote.length-1;i>=0;i--)if((AK.tote[i]-=dt)<=0)AK.tote.splice(i,1);
+  for(let i=AK.verb.length-1;i>=0;i--){const g=AK.verb[i];if(g.tot||!g.rb){AK.verb.splice(i,1);AK.tote.push(30);AK.kills++}}
+  einsatzSchritt(dt,AK);
+  if(AK.m?.rb)GEG.gebiet.set(AK.m.p1.x,0,AK.m.p1.z);const l=lebt();if(l.length+besatzungen()+AK.tote.length<AK.soll&&AK.pause<=0){AK.pause=.15;const hilf=AK.t>25&&AK.verb.length<2&&Math.random()<AK.anteil,g=hilf?neu(wahl(HELFER)):null;if(!hilf)bestellen(()=>AK.m?.rb?AK.m.p1:null,g=>{g.nur=AK.id},()=>{AK.tote.push(30);AK.kills++});else{g.nur=AK.id;g.verb=true;AK.verb.push(g);GEG.melde?.('Verbündete Maschine im Anmarsch: '+NAME[g.art])}}
+  AK.funk=(AK.funk||0)-dt;if(AK.funk<=0&&AK.m?.rb){AK.funk=4;for(const g of l)if(g.sinn.zu<3)g.sinn.hinweis(AK.m.p1.clone().add(V(0,4,0)),14)}}
+export const gefallen=()=>{if(AK.an&&!AK.fertig){AK.tote.push(30);AK.kills++}};

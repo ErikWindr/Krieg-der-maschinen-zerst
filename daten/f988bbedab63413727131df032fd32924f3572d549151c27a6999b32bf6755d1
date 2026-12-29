@@ -1,0 +1,31 @@
+// Wellen als Transformer: gemischte Wellen aus Soldaten, Kampfmaschinen und besetzten Waffenfahrzeugen
+import {V,rnd,wahl} from './kern.js';
+import {objekte} from './bauten.js';
+import {GEG,ort,welleBauen} from './gegner.js';
+import {hoehe,WY} from './gelaende.js';
+import {TYPEN} from './fahrzeuge.js';
+import {EF,heliFrei,heliKam} from './einsatz.js';
+import {bestellen,trSchritt,fracht,trWeg} from './transport.js';
+import {jagdStart,jagdSchritt} from './jagd.js';
+import {raeumen} from './basis.js';
+export const WM={an:false,art:'soldat',netz:false,fz:[],warte:[],erg:'',heilen:null,pick:null,pt:0};
+const lebt=o=>o.rb&&!o.tot;
+export const maschinen=()=>objekte.filter(o=>o.modus&&o.maschine&&o.rb&&!o.tot);
+// Ziel für besetzte Fahrzeuge: die nächste Maschine
+export const zielM=o=>{let b=null,bd=1e9;for(const m of maschinen()){const d=m.p1.distanceTo(o.p1);if(d<bd){bd=d;b=m}}return b};
+function an(){WM.fz.length=WM.warte.length=0;WM.pick=null;jagdStart();GEG.mw=true;GEG.extra=()=>WM.fz.filter(lebt).length+WM.warte.length}
+export function aus(){raeumen();for(const o of WM.fz)if(o.rb)o.entfernen();WM.fz.length=WM.warte.length=0;jagdStart();GEG.mw=false;GEG.extra=null}
+WM.net=t=>{WM.an=false;WM.fz.length=WM.warte.length=0;GEG.mw=false;GEG.extra=null;WM.netz=t;if(t)an()};
+export function einzeln(art){WM.an=true;WM.art=art;WM.netz=false;WM.erg='';WM.fertig=0;if(art=='maschine')an()}
+// Zusammensetzung: Infanterie wächst stetig, dazu Kampfmaschinen und ab der zweiten Welle Fahrzeuge
+GEG.mwBauen=(n,sp)=>{const [m,arc]=welleBauen(Math.max(1,n),sp*.75),l=[],s=Math.min(16,Math.round(2+n*1.25+(sp-1)*2));for(let i=0;i<s;i++)l.push('soldat');const a=arc.slice(0,Math.min(26,arc.length));const r=[];while(l.length||a.length)r.push((Math.random()<l.length/(l.length+a.length)?l:a).pop());
+  const typ=['jeepmg','jeepmg'];if(n>2)typ.push('spz');if(n>4)typ.push('panzer');if(n>6)typ.push('werfer');const z=n<2?0:Math.min(5,Math.floor(n/2)+Math.floor((sp-1)*.7));for(let i=0;i<z;i++)WM.warte.push(wahl(typ));if(n>4&&z&&heliFrei()&&Math.random()<.5){WM.warte.pop();WM.warte.push('heli')}return[n%5==0?m:wahl(['Infanterie und ','Sturmtrupp und '])+m,r]};
+let wt=0;
+// Soldaten der Wellen kommen mit Truppentransportern
+GEG.fracht=fracht;GEG.frachtWeg=trWeg;GEG.bestellen=()=>{if(!GEG.mw)return false;const m=wahl(maschinen());if(!m)return false;bestellen(()=>(m.rb&&!m.tot?m:zielM(m)||m).p1,null,()=>{GEG.abschuss++});return true};
+WM.schritt=dt=>{for(let i=WM.fz.length-1;i>=0;i--){const o=WM.fz[i];if(!lebt(o)){WM.fz.splice(i,1);continue}if(o.ki?.kipp>7||o.motor<=.05&&(o.lahm=(o.lahm||0)+dt)>14){o.hp=0;o.tot=true;o.zuend=.1}}
+  trSchritt(dt);const M=maschinen();if(!M.length)return;
+  if((wt-=dt)<=0){wt=1.5;if(WM.warte.length&&WM.fz.length<4&&GEG.welle>0){const typ=WM.warte[0],m=wahl(M);let b=null,bw=1e9;for(let i=0;i<12;i++){const [x,z]=ort(typ=='heli'?105:88),d=Math.min(...M.map(m=>Math.hypot(x-m.p1.x,z-m.p1.z)));if(d<52||hoehe(x,z)<WY+.7)continue;const w=Math.abs(d-90)+rnd(12);if(w<bw){bw=w;b=[x,z]}}
+    if(b){const o=EF.H.neu?.(typ,b[0],b[1],Math.atan2(m.p1.x-b[0],m.p1.z-b[1]));if(o){if(typ=='heli')heliKam();WM.warte.shift();o.einsatz=true;o.ki={t:0,kd:rnd(2,4),n:0,gt:0,dreh:wahl([-1,1]),fest:0,rt:0,rs:1,sicht:false,st:0,kipp:0};EF.H.fahrer?.(o,-1);if(typ=='heli'){const y=hoehe(b[0],b[1])+36;o.rb.setTranslation({x:b[0],y,z:b[1]},true);o.p1.set(b[0],y,b[1]);o.p0.copy(o.p1);o.dz=1}o.rb.wakeUp();WM.fz.push(o);GEG.melde?.(TYPEN[typ].name+' greift an')}}}}
+  // Wer nur davonfliegt oder flieht, bekommt auch hier Verfolger
+  if((WM.pt-=dt)<=0||!WM.pick?.rb||WM.pick.tot){WM.pt=3;WM.pick=M.find(m=>m.t.flug&&!m.soll)||wahl(M)}WM.J=WM.J||{kills:0,mw:true};WM.J.m=WM.pick;if(GEG.welle>0&&(GEG.liste.some(g=>!g.tot)||WM.fz.length))jagdSchritt(dt,WM.J)};

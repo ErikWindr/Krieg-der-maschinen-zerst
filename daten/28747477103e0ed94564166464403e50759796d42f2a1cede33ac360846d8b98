@@ -1,0 +1,2 @@
+const {contextBridge,ipcRenderer}=require('electron');
+contextBridge.exposeInMainWorld('exe',{stark:()=>ipcRenderer.invoke('gpu-stark'),ende:()=>ipcRenderer.send('ende'),voll:()=>ipcRenderer.send('voll'),fehler:t=>ipcRenderer.send('fehler',String(t)),lan:{start:n=>ipcRenderer.invoke('lan-start',n),stopp:()=>ipcRenderer.send('lan-stopp'),welt:()=>ipcRenderer.invoke('welt-auf'),weltZu:()=>ipcRenderer.invoke('welt-zu'),suche:cb=>{ipcRenderer.removeAllListeners('lan-gef');ipcRenderer.on('lan-gef',(e,l)=>cb(l));ipcRenderer.send('lan-suche')}}});

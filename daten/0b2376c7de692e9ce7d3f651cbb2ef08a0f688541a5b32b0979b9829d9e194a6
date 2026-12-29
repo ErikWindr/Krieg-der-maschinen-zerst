@@ -1,0 +1,81 @@
+// Waffenfahrzeuge der Soldaten: alle zwei Minuten steht eines in ihrer Nähe bereit. Spieler steigen selbst ein, sonst holt es sich ein Soldat und fährt, zielt und schießt damit
+import {V,rnd,wahl} from './kern.js';
+import {R,W,koll,objekte} from './bauten.js';
+import {zielRuhe,zielStreu,ruckeln} from './gegner2.js';
+import {GEG,neu,ort,wegpunkt,wasserAuf} from './gegner.js';
+import {hoehe,WY,strassen} from './gelaende.js';
+import {TYPEN} from './fahrzeuge.js';
+import * as fx from './fx.js';
+import {TR,fracht,trWeg,trSchritt} from './transport.js';
+import {jagdStart,jagdSchritt} from './jagd.js';
+export const ART=['panzer','spz','werfer','heli'];
+export const EF={t:0,takt:120,liste:[],letzt:'',H:{}};
+const _ball={},_id={x:0,y:0,z:0,w:1},PI=Math.PI,wd=a=>Math.atan2(Math.sin(a),Math.cos(a)),kl=(x,a,b)=>Math.max(a,Math.min(b,x));
+// ---------- Stellplätze: an zwei Stellen der Stadt steht immer ein Geländewagen für die Soldaten bereit ----------
+export const DEPOT=[];const wagen=[];
+export function depotStart(START){DEPOT.length=0;wagen.length=0;
+  // Zwei Straßenstellen, je auf einer Seite der Stadt, weit weg voneinander und vom Startpunkt der Maschine
+  const k=[];for(const s of strassen()){const L=Math.hypot(s.x1-s.x0,s.z1-s.z0);if(L<36)continue;for(const e of[-1,1]){const q=e*(s.b-1.5),t=L*.5,x=s.q?s.x0+t:s.x0+q,z=s.q?s.z0+q:s.z0+t;if(Math.hypot(x-START[0],z-START[1]+60)<240&&Math.hypot(x-START[0],z-START[1])>75&&hoehe(x,z)>WY+.6)k.push([x,z,s.q?(e>0?-PI/2:PI/2):(e>0?0:PI)])}}
+  let b=null,bw=-1;for(const a of k)for(const c of k){const w=Math.hypot(a[0]-c[0],a[1]-c[1])-Math.abs(Math.hypot(a[0]-START[0],a[1]-START[1])-Math.hypot(c[0]-START[0],c[1]-START[1]))*.6;if(w>bw){bw=w;b=[a,c]}}if(b)for(const [x,z,ry] of b)DEPOT.push({x,z,ry,t:.5,voll:false})}
+export function depotBild(liste){for(const d of DEPOT)d.voll=liste.some(o=>o.typ=='gelaende'&&o.rb&&!o.tot&&!o.fahrer&&!o.ki&&Math.hypot(o.p1.x-d.x,o.p1.z-d.z)<9)}
+let AK_=null;function depotSchritt(dt){depotBild(wagen);for(let i=wagen.length-1;i>=0;i--){const o=wagen[i];if(!o.rb||o.tot){if(o.besatz){o.besatz=null;AK_.tote.push(30);AK_.kills++}o.ki=null;wagen.splice(i,1);continue}
+    // Stehen gelassene Wagen verschwinden nach 40 Sekunden, damit Nachschub Platz hat
+    const da=DEPOT.some(d=>Math.hypot(o.p1.x-d.x,o.p1.z-d.z)<9);o.leer_=o.fahrer||o.ki||EF.H.eigen?.(o)||da?0:(o.leer_||0)+dt;if(o.leer_>40){wagen.splice(i,1);EF.H.wegFz?.(o)}}
+  for(const d of DEPOT){if(d.voll){d.t=5;continue}if((d.t-=dt)>0)continue;d.t=2;if(wagen.length>=7||objekte.some(o=>o.p1&&(o.modus||o.fahrer)&&Math.hypot(o.p1.x-d.x,o.p1.z-d.z)<9))continue;const o=EF.H.wagen?.(d.x,d.z,d.ry);if(o){wagen.push(o);d.t=5}}}
+export function einsatzStart(){heliNeu();trWeg();jagdStart();EF.t=35;EF.liste.length=0;EF.letzt=''}
+// Hubschrauber sind selten: höchstens einer zugleich und frühestens viereinhalb Minuten nach dem letzten
+EF.hz=0;export const heliFrei=()=>performance.now()/1000>EF.hz&&!objekte.some(o=>o.typ=='heli'&&o.rb&&!o.tot&&o.ki&&!o.basis);export const heliKam=()=>{EF.hz=performance.now()/1000+270};export const heliNeu=(t=170)=>{EF.hz=performance.now()/1000+t};
+export const besatzungen=()=>fracht()+[...EF.liste,...wagen].reduce((n,o)=>n+(o.rb&&!o.tot&&o.besatz?1:0),0);
+const steht=o=>o.rb&&!o.tot;
+// Straßenstelle nahe bei der Truppe, aber nicht vor den Füßen der Maschine
+function platz(AK){const m=AK.m.p1,t=GEG.liste.filter(g=>g.art=='soldat'&&!g.tot).map(g=>g.p1).concat((GEG.ziele?.()||[]).filter(z=>z.id!==AK.id&&!z.tot).map(z=>z.p));let b=null,bw=1e9;for(let i=0;i<14;i++){const [x,z]=ort(72),d=Math.hypot(x-m.x,z-m.z);if(d<42||EF.liste.some(o=>steht(o)&&Math.hypot(o.p1.x-x,o.p1.z-z)<14))continue;const w=(t.length?Math.min(...t.map(p=>Math.hypot(p.x-x,p.z-z))):0)+Math.max(0,d-110);if(w<bw){bw=w;b=[x,z]}}return b}
+function bringen(AK){if(EF.liste.filter(steht).length>=3)return false;const p=platz(AK);if(!p)return false;const typ=wahl(ART.filter(a=>a!=EF.letzt&&(a!='heli'||heliFrei())))||ART[0],m=AK.m.p1,o=EF.H.neu(typ,p[0],p[1],Math.atan2(m.x-p[0],m.z-p[1]));if(!o)return false;if(typ=='heli')heliKam();EF.letzt=typ;o.einsatz=true;o.steht=0;EF.liste.push(o);for(let i=0;i<14;i++)fx.staub(o.p1.clone().add(V(rnd(-3,3),0,rnd(-3,3))),'beton',1);GEG.melde?.(TYPEN[typ].name+' für die Soldaten bereit');return true}
+function einsteigen(o,g){o.besatz={hp:g.hp};o.holt=null;o.ki={t:0,kd:rnd(1.5,3),n:0,gt:0,dreh:wahl([-1,1]),fest:0,rt:0,rs:1,sicht:false,st:0,kipp:0};EF.H.weg?.(g);g.selbst=true;g.entfernen();EF.H.fahrer?.(o,-1);o.rb.wakeUp();fx.krach(o.p1,'blech');if(o.typ!='gelaende')GEG.melde?.('Soldat besetzt '+TYPEN[o.typ].name)}
+function aussteigen(o,AK){const s=V(o.t.h[0]+1.4,0,0).applyQuaternion(o.q1).add(o.p1),g=neu('soldat',s.x,s.z);g.nur=AK.id;g.hp=Math.min(g.hp,o.besatz?.hp||120);o.besatz=null;o.ki=null;EF.H.fahrer?.(o,0)}
+export function einsatzSchritt(dt,AK){AK_=AK;depotSchritt(dt);const m=AK.m;if(!m?.rb||m.tot)return;transport(dt,AK);trSchritt(dt);jagdSchritt(dt,AK);if((EF.t-=dt)<=0)EF.t=bringen(AK)?EF.takt:12;
+  for(let i=EF.liste.length-1;i>=0;i--){const o=EF.liste[i];if(!steht(o)){if(o.besatz){o.besatz=null;o.ki=null;AK.tote.push(30);AK.kills++;GEG.melde?.(TYPEN[o.typ].name+' zerstört')}EF.liste.splice(i,1);continue}
+    if(o.ki){if(o.ki.kipp>5)aussteigen(o,AK);continue}if(o.fahrer||EF.H.eigen?.(o))continue;o.steht+=dt;
+    // Mitspieler haben zuerst die Wahl
+    if(o.steht<(EF.H.leute?.()?10:1.5))continue;let g=o.holt;if(g&&(g.tot||!g.rb||g.hin!==o)){o.holt=g=null}
+    if(!g){let bd=170;for(const s of GEG.liste)if(s.art=='soldat'&&!s.tot&&s.rb&&!s.hin){const d=s.p1.distanceTo(o.p1);if(d<bd){bd=d;g=s}}if(g){g.hin=o;o.holt=g;o.hz=0}continue}
+    o.hz+=dt;if(o.hz>45){g.hin=null;o.holt=null;continue}if(Math.hypot(g.p1.x-o.p1.x,g.p1.z-o.p1.z)<o.t.h[2]+2.6)einsteigen(o,g)}}
+// Soldaten der Armee, die weit weg sind, nehmen einen Wagen vom Stellplatz, fahren in die Nähe der Maschine und steigen dort aus
+let tu=0;function transport(dt,AK){const m=AK.m;if((tu-=dt)<=0){tu=1;for(const o of wagen){if(o.fahrer||o.ki||!steht(o)||EF.H.eigen?.(o))continue;const d=Math.hypot(o.p1.x-m.p1.x,o.p1.z-m.p1.z);if(d<85||(o.frei_=(o.frei_||0)+1)<(EF.H.leute?.()?14:2))continue;if(wagen.filter(w=>w.ki).length>=2)break;let g=o.holt;if(g&&(g.tot||!g.rb||g.hin!==o))g=o.holt=null;if(!g){let bd=60;for(const s of GEG.liste)if(s.art=='soldat'&&!s.tot&&s.rb&&!s.hin&&s.p1.distanceTo(m.p1)>95){const e=s.p1.distanceTo(o.p1);if(e<bd){bd=e;g=s}}if(g){g.hin=o;o.holt=g}}}}
+  for(const o of wagen){if(!steht(o))continue;const g=o.holt;if(g&&!o.ki&&g.rb&&!g.tot&&Math.hypot(g.p1.x-o.p1.x,g.p1.z-o.p1.z)<o.t.h[2]+2.4){einsteigen(o,g);o.ki.los=0}if(o.ki){o.ki.los+=dt;const l=Math.hypot(o.p1.x-m.p1.x,o.p1.z-m.p1.z);if(l<52&&(o.ki.sicht||l<36)||o.ki.kipp>3||o.ki.los>70){o.frei_=0;aussteigen(o,AK)}}}}
+// ---------- Fahren und Schießen ----------
+const frei=(p,z,o,m)=>{const d=z.clone().sub(p),l=d.length();d.divideScalar(l);const h=W.castRay(new R.Ray(p,d),l,true,undefined,undefined,undefined,o.rb,k=>!k.isSensor());if(!h)return true;const e=koll.get(h.collider.handle);return e?.obj===m||(h.timeOfImpact??h.toi)>l-3.5};
+const AB={jeepmg:[17,48],gelaende:[12,40],panzer:[26,62],spz:[22,50],werfer:[48,105],heli:[38,60]};
+export function kiSchritt(o,dt,m){const k=o.ki,p=o.p1;if(o.tot||!o.rb||o.hp<=0){k.n=0;return null}k.t+=dt;if(k.fracht)m=k.fracht.m;if(k.halt)return{yaw:0,gas:0,lenk:0,hub:0,bremse_:true,bremse:true};if(!m?.rb||m.tot)return{yaw:0,gas:0,lenk:0,hub:o.t.flug?-.4:0,bremse:true};
+  const vo=V(0,0,1).applyQuaternion(o.q1),yaw=Math.atan2(vo.x,vo.z),oben=V(0,1,0).applyQuaternion(o.q1).y;k.kipp=!o.t.flug&&oben<.4?k.kipp+dt:0;
+  const z=m.p1.clone().add(V(0,m.robo?4.1:1.6,0)),l=Math.hypot(z.x-p.x,z.z-p.z),[mi,ma]=k.fracht?[0,k.fracht.r]:AB[o.typ];
+  if((k.st-=dt)<=0){k.st=.25;k.sicht=frei(p.clone().add(V(0,o.t.flug?.2:3,0)),z,o,m);k.blind=k.sicht?0:(k.blind||0)+.25;k.zeig=k.sicht||k.blind>7?z.clone():k.zeig||z.clone()}
+  let ein;if(o.t.flug){// Hubschrauber umkreist die Maschine, weicht Häusern nach oben aus
+    const v=o.vl,s=v.length(),rf=s>3?v.clone().divideScalar(s):vo.clone();let hoch=0;const zy0=Math.max(hoehe(p.x,p.z),hoehe(z.x,z.z))+27;if((k.ht=(k.ht||0)-dt)<=0){k.ht=.2;k.hin=!!W.castRay(new R.Ray(p,rf),18+s*2.2,true,undefined,undefined,undefined,o.rb,q=>!q.isSensor()&&!koll.get(q.handle)?.lose)}const tief=p.y<zy0-7;if(k.hin||tief){hoch=1;k.hz=(k.hz||0)+dt;if(k.hz>4){k.hz=0;k.dreh*=-1}}
+    const zy=Math.max(hoehe(p.x,p.z),hoehe(z.x,z.z))+25+6*Math.sin(k.t*.23);ein={yaw:Math.atan2(z.x-p.x,z.z-p.z),gas:kl((l-(mi+ma)/2)/22,-.7,.8)*(tief?0:k.hin?-.3:1),lenk:l<ma*1.7&&!tief?k.dreh*.42*(k.hin?-.4:1):0,hub:hoch||kl((zy-p.y)*.22,-1,1)};if(Math.random()<dt*.06)k.dreh*=-1}
+  else{let gas=0,lenk=0;const kette=!!o.t.ketten;if(k.rt>0){k.rt-=dt;gas=-.85;lenk=k.rs}
+    else if(l<mi){// zu nah: rückwärts weg, Kanone bleibt auf der Maschine
+      const d=wd(Math.atan2(z.x-p.x,z.z-p.z)-yaw);if(Math.abs(d)<1.75){gas=-1;lenk=kl(d*1.4,-1,1)*(kette?1:-1)}else{gas=1;lenk=kl(wd(Math.atan2(p.x-z.x,p.z-z.z)-yaw)*1.4,-1,1)}}
+    else if(!k.sicht||l>ma||k.weg>0){const w=wegpunkt(o,m.p1),d=wd(Math.atan2(w.x-p.x,w.z-p.z)-yaw);k.weg=Math.max(0,(k.weg||0)-dt);if(kette){lenk=kl(d*1.8,-1,1);gas=Math.abs(d)>1?.12:l<ma?.45:.85}else if(Math.abs(d)>2&&!k.vor&&!k.fracht){gas=-.7;lenk=-Math.sign(d)}else if(Math.abs(d)>1.2&&k.fracht){lenk=Math.sign(d);gas=.45}else{lenk=kl(d*1.7,-1,1);gas=.75-.4*Math.min(1,Math.abs(d))}}
+    else if((k.po=(k.po??rnd(5,9))-dt)<=0){k.po=rnd(7,13);k.weg=rnd(.8,2)}
+    // Hindernisse voraus ertasten und um sie herum lenken, statt dagegen zu fahren
+    if(gas>0&&!kette&&k.rt<=0){const v=Math.abs(o.tempo||0),L=6+v*1.35;if((k.av=(k.av||0)-dt)<=0){k.av=.12;const w0=kl(lenk/1.7,-.7,.7),r=o.t.h[0]*.86,s=V(p.x+vo.x*(o.t.h[2]-r),p.y+r+.55,p.z+vo.z*(o.t.h[2]-r)),B=_ball[r]||(_ball[r]=new R.Ball(r));let b=0,bw=1e9,bd=L;for(const a of[0,.3,-.3,.62,-.62,.95,-.95]){const y=yaw+a,h=W.castShape(s,_id,{x:Math.sin(y),y:Math.sin(Math.atan2(vo.y,1))*.9,z:Math.cos(y)},B,0,L,true,undefined,undefined,undefined,o.rb,q=>{if(q.isSensor())return false;const e=koll.get(q.handle);return !!e&&!e.teil?.grund&&e.obj!==m&&!(e.obj?.gegner&&e.obj.art!='soldat')&&!e.lose}),d=h&&(h.normal1?.y??0)<.6?(h.time_of_impact??h.timeOfImpact??h.toi):L,q=Math.abs(a-w0)*2.2+Math.pow(1-d/L,1.5)*9;if(q<bw){bw=q;b=a;bd=d}if(a===0)k.vorn=d}k.aus=Math.abs(b-w0)>.17?b:null;k.auf=bd}
+      if(k.aus!==null&&k.aus!==undefined)lenk=kl(k.aus*1.9,-1,1);const nah_=Math.min(k.auf??99,(k.vorn??99)+3);if(nah_<L*.55&&v>4+nah_*.5)k.zahm=.25;if((k.zahm=(k.zahm||0)-dt)>0)gas=v>5?-.35:Math.min(gas,.35);if((k.auf??99)<1.1&&v<1.2){k.rt=rnd(1.1,1.9);k.rs=kl(-(k.aus||rnd(-1,1))*2,-1,1)}}
+    // Vor dem Ufer anhalten und zurücksetzen, statt ins Wasser zu fahren
+    if((k.wu=(k.wu||0)-dt)<=0){k.wu=.15;const r=Math.sign(gas)||1,l=o.t.h[2]+3+Math.abs(o.tempo||0)*1.1;k.ufer=wasserAuf({x:p.x+vo.x*r*o.t.h[2],z:p.z+vo.z*r*o.t.h[2]},{x:p.x+vo.x*r*l,z:p.z+vo.z*r*l})?r:0}if(k.ufer&&Math.sign(gas)===k.ufer){if(Math.abs(o.tempo||0)>2.5)gas=0;else{k.rt=k.ufer>0?rnd(.8,1.5):0;gas=k.ufer>0?-.7:.7;k.ufer=0}}
+    if(Math.abs(gas)>.3&&Math.abs(o.tempo||0)<.7){if((k.fest+=dt)>2.4){k.fest=0;if(k.rt<=0){k.rt=rnd(1.2,2.2);k.rs=wahl([-1,1])}else k.rt=0}}else k.fest=Math.max(0,k.fest-dt*2);
+    if(o.typ=='gelaende'||o.typ=='jeepmg'||o.typ=='laster'){const vm=Math.abs(lenk)>.35?(o.typ=='laster'?6:7.5):o.typ=='jeepmg'&&l>70?25:o.typ=='laster'?15:k.fracht?18:14,vw=o.wp?7+Math.hypot(o.wp.x-p.x,o.wp.z-p.z)*.42:99;if(vw<o.tempo&&gas>0){gas=o.tempo>vw+2?-.4:0}if(gas>0&&o.tempo>vm){gas=0;if(o.tempo>vm+2)k.br=1}else k.br=0;ein={yaw:0,gas:Math.min(1,gas*1.2),lenk,hub:0,bremse_:false,bremse:!gas||!!k.br}}else ein={yaw:0,gas,lenk,hub:0,bremse_:false,bremse:!gas}}
+  if(!k.fracht)schiessen(o,k,dt,z,l,m);return ein}
+function schiessen(o,k,dt,z,l,m){if(o.typ=='gelaende')return;if(o.typ=='jeepmg'){o.zielen(k.zeig,dt);zielRuhe(k,dt,k.sicht,o.p1,z,2.2);if(k.n>0){if((k.gt-=dt)<=0){k.gt=.095;ruckeln(k,.014);k.n--;const p=V(),d=V();o.muendung(p,d);const e=z.clone().sub(p).normalize();if(e.dot(d)<.96)e.copy(d);e.add(V(rnd(-1,1),rnd(-1,1),rnd(-1,1)).multiplyScalar(zielStreu(k,.018))).normalize();GEG.schuss?.(p,e,o,8)}}else if((k.kd-=dt)<=0&&k.sicht&&k.zq>.3&&l<105){k.n=Math.floor(rnd(9,18));k.gt=.1;k.kd=rnd(1.1,2.4)}return}const H=EF.H,ziel=v=>z.clone().addScaledVector(m.vl,Math.min(1.4,l/v)*.75).add(V(rnd(-1,1),rnd(-.7,.9),rnd(-1,1)).multiplyScalar((.5+l*.022)*(1+2.6*(1-k.zq))+Math.min(6,k.zw*5)));zielRuhe(k,dt,k.sicht,o.p1,z,3);k.kd-=dt;if(!o.t.flug)o.zielen(k.zeig,dt);
+  if(k.n>0){if((k.gt-=dt)>0)return;k.n--;const p=V(),d=V();
+    if(o.typ=='spz'){k.gt=.15;o.muendung(p,d);d.add(V(rnd(-1,1),rnd(-1,1),rnd(-1,1)).multiplyScalar(.012)).normalize();H.schuss('mk',p,d.multiplyScalar(230),o)}
+    else if(o.typ=='heli'){k.gt=.32;k.se=-(k.se||1);p.set(k.se*1.6,1.35,1.4).applyQuaternion(o.q1).add(o.p1);H.schuss('hydra',p,ziel(110).sub(p).normalize().multiplyScalar(70).add(o.vl),o)}
+    else if(o.typ=='werfer'){k.gt=.19;o.muendung(p,d);const T=kl(l/36,1.7,3.6),q=z.clone().add(V(rnd(-1,1)*(2+l*.05),-3,rnd(-1,1)*(2+l*.05))),v=q.sub(p).divideScalar(T);v.y+=4.9*T;H.schuss('moer',p,v,o)}
+    return}
+  if(k.kd>0)return;
+  if(o.typ=='werfer'){if(l<34||l>150)return;k.n=12;k.gt=.4;k.kd=rnd(17,23);return}
+  // Steht lange etwas dazwischen, schießen Panzer sich den Weg frei
+  if(k.sicht&&k.zq<.55)return;if(!k.sicht&&!(k.blind>7&&l<120&&(o.typ=='panzer'||o.typ=='spz')))return;
+  if(o.typ=='heli'){const vo=V(0,0,1).applyQuaternion(o.q1),d=wd(Math.atan2(z.x-o.p1.x,z.z-o.p1.z)-Math.atan2(vo.x,vo.z));if(Math.abs(d)>.35||l>130)return;k.n=4;k.gt=0;k.kd=rnd(6,8.5);return}
+  const p=V(),d=V();o.muendung(p,d);if(d.dot(z.clone().sub(p).normalize())<.994||!k.sicht&&!!W.castRay(new R.Ray(p,d),9,true,undefined,undefined,undefined,o.rb,q=>!q.isSensor()&&!koll.get(q.handle)?.lose))return;
+  if(o.typ=='spz'){k.n=7;k.gt=0;k.kd=rnd(3.2,4.6);return}
+  k.kd=rnd(4.6,6.2);o.rueck=.55;d.copy(ziel(210)).sub(p).normalize();H.schuss('geschoss',p,d.multiplyScalar(210),o)}

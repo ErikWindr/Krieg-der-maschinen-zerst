@@ -1,0 +1,147 @@
+// Weitere Handwaffen nach Fotos und Außenmaßen echter Vorbilder, ohne Markenzeichen. Bewegliche Teile sind eigene Glieder mit Namen,
+// damit die Nachladebewegungen sie öffnen, ziehen und einsetzen können. Vorn ist im Bauplan +z
+import {THREE,V} from './kern.js';
+import {Modell,profil} from './fahrzeuge.js';
+import {werkstoffe,stoff,rb,rohr,schiene,bolzen,fertig} from './waffen.js';
+const PI=Math.PI;let M;const w_=()=>M=werkstoffe();
+// Glied mit Drehpunkt p (Bauplankoordinaten); die Form selbst ist um diesen Punkt gebaut
+export const glied=(g,name,m,p=[0,0,0])=>{const x=fertig(m);x.name=name;x.position.set(-p[0],p[1],-p[2]);x.userData.p=x.position.clone();g.add(x);return x};
+const buegel=(m,s,pts,w=.0105,h=.0033)=>{for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],d=Math.hypot(b[0]-a[0],b[1]-a[1]);rb(m,s,0,(a[1]+b[1])/2,(a[0]+b[0])/2,w,h,d+.002,.0012,-Math.atan2(b[1]-a[1],b[0]-a[0]))}};
+const abzug=(m,z,y)=>m.add(M.stahl,profil([[z,y],[z+.008,y],[z+.010,y-.012],[z+.014,y-.021],[z+.0105,y-.0215],[z+.003,y-.012]],.0065,.001));
+// Griffstück wie beim Sturmgewehr, verschoben
+const griff=(m,z,y,s=M.poly,b=.0305)=>{m.add(s,profil([[-.056,-.03],[-.018,-.026],[-.026,-.05],[-.024,-.066],[-.037,-.085],[-.036,-.098],[-.052,-.134],[-.066,-.141],[-.098,-.132],[-.099,-.12],[-.082,-.075],[-.07,-.05],[-.076,-.035]].map(p=>[p[0]+z,p[1]+y]),b,.0075));for(const e of[-1,1])for(let i=0;i<9;i++)for(let k=0;k<4;k++)rb(m,s,e*b*.508,y-.058-i*.0078,z-.045-i*.0034-k*.0085,.0014,.0044,.0052,.0006,.42)};
+const patrone=(m,x,y,z,L=.04,r=.0048,rx=0)=>{m.zyl(M.messing,x,y,z,r,L*.72,'z',r*.96,12);m.add(M.kupfer||(M.kupfer=stoff(0x9c5a34,.35,.85,{blank:'.8,.5,.35'})),new THREE.ConeGeometry(r*.72,L*.36,12),x,y,z+L*.53,PI/2)};
+
+// Leichtes Maschinengewehr 5,56 mm mit Gurtzuführung: rund 1,04 m lang, Zuführdeckel, Gurttasche, Zweibein
+export function mg(){w_();const m=new Modell(),{alu,stahl,poly,gummi,loch,blank}=M,by=.030;
+  // Gehäuse aus Stahlblech mit Nieten, Ladehebel rechts, Hülsenauswurf
+  m.add(stahl,profil([[-.135,-.012],[-.135,.046],[-.12,.054],[.165,.054],[.172,.046],[.172,-.014],[.05,-.022],[-.10,-.022]],.044,.0028));for(const s of[-1,1]){for(const [z,y] of[[-.11,.036],[-.06,.036],[-.01,.036],[.04,.036],[.09,.036],[.14,.036],[-.10,-.010],[-.03,-.012],[.05,-.012],[.12,-.008]])bolzen(m,stahl,s*.0222,y,z,.0032,.0018);rb(m,stahl,s*.0225,.012,.02,.0022,.008,.23,.0008)}
+  rb(m,loch,-.0225,.018,.045,.002,.02,.055,.001);rb(m,stahl,-.028,.026,.115,.014,.010,.020,.003);m.zyl(stahl,-.042,.026,.115,.0062,.028,'x',.0055,16);
+  // Zuführtisch links
+  rb(m,stahl,.030,.034,.055,.026,.004,.062,.001);rb(m,stahl,.041,.030,.055,.003,.012,.062,.001);
+  // Lauf mit Gasrohr, Feuerdämpfer, Tragegriff
+  rohr(m,stahl,0,by,.165,[[.0,0],[.0135,0],[.0135,.05],[.0112,.06],[.0112,.27],[.0095,.28],[.0095,.40],[.0125,.402],[.0125,.412],[.0095,.414],[.0095,.425],[.0118,.427],[.0118,.475],[.0066,.477],[.0066,.43]],34);for(let i=0;i<6;i++){const a=i/6*PI*2;rb(m,loch,Math.cos(a)*.0112,by+Math.sin(a)*.0112,.618,.0028,.0028,.030,.001,0,0,a)}
+  m.zyl(stahl,0,.006,.285,.0092,.26,'z',.0092,22);rb(m,stahl,0,.017,.42,.024,.040,.022,.003);m.zyl(stahl,0,.004,.44,.0105,.03,'z',.0105,18);
+  // Hitzeschild mit Langlöchern über dem Lauf
+  {const g=new THREE.CylinderGeometry(.0215,.0215,.235,18,1,true,-1.15,2.3);m.add(stahl,g,0,by,.295,PI/2,0,0);for(let i=0;i<7;i++)for(const a of[-.55,.0,.55])m.add(loch,new THREE.CapsuleGeometry(.0032,.014,3,8),Math.sin(a)*.0212,by+Math.cos(a)*.0212,.20+i*.031,PI/2)}
+  m.zyl(stahl,-.018,.060,.21,.005,.05,'y',.005,12);m.zyl(poly,-.030,.084,.215,.0115,.105,'z',.0115,18);
+  // Handschutz unten mit Rippen, Zweibein angeklappt
+  m.add(poly,profil([[.178,-.002],[.178,-.030],[.19,-.040],[.345,-.040],[.358,-.030],[.358,-.002]],.050,.008));for(let i=0;i<11;i++)for(const s of[-1,1])rb(m,poly,s*.0258,-.022,.196+i*.0145,.0016,.024,.0055,.0006);
+  rb(m,stahl,0,-.010,.40,.030,.018,.024,.003);for(const s of[-1,1]){m.zyl(stahl,s*.026,-.030,.30,.0052,.20,'z',.0062,12);m.add(poly,new THREE.CylinderGeometry(.0085,.010,.02,12),s*.026,-.030,.195,PI/2)}
+  // Kornträger
+  rb(m,stahl,0,.052,.42,.012,.034,.014,.002);m.add(stahl,new THREE.TorusGeometry(.0085,.0014,8,24),0,.073,.42);m.zyl(stahl,0,.070,.42,.0011,.012,'y',.0009,8);
+  griff(m,.012,.010);buegel(m,stahl,[[-.010,-.040],[.044,-.042],[.056,-.020]]);abzug(m,.012,-.018);
+  // Schulterstütze
+  m.add(poly,profil([[-.135,.044],[-.135,-.018],[-.18,-.024],[-.245,-.050],[-.30,-.088],[-.345,-.092],[-.350,.040],[-.335,.050],[-.18,.052]],.036,.008));m.add(M.loch,profil([[-.20,-.012],[-.20,.020],[-.29,.020],[-.29,-.050]],.0375,.001));m.add(gummi,profil([[-.348,.042],[-.366,.038],[-.366,-.088],[-.348,-.094]],.038,.004));
+  const g=fertig(m);
+  // Zuführdeckel mit Schiene, vorn aufgehängt
+  {const d=new Modell();d.add(stahl,profil([[-.165,.0],[-.168,.012],[-.150,.020],[-.02,.020],[.002,.012],[.004,.0]],.043,.003));schiene(d,alu,0,.0225,-.160,-.004);for(const s of[-1,1])rb(d,stahl,s*.0222,.008,-.156,.004,.010,.018,.001);rb(d,blank,0,-.002,-.075,.020,.004,.10,.001);glied(g,'deckel',d,[0,.0545,.11])}
+  // Gurttasche mit Deckelrahmen, dazu das sichtbare Gurtstück
+  {const k=new Modell();rb(k,M.tuch,.012,-.078,.062,.098,.105,.125,.016);rb(k,poly,.012,-.026,.062,.080,.016,.112,.004);rb(k,M.band,.012,-.078,.126,.03,.09,.004,.001);for(const s of[-1,1])rb(k,M.tuch,.012,-.05+s*.03,.062,.101,.004,.128,.002);glied(g,'mag',k)}
+  {const b=new Modell();for(let i=0;i<9;i++){const t=i/8,a=t*1.35,x=.050-.004*i+.012*Math.sin(t*PI),y=-.018+t*.060;patrone(b,x-.010*t*2,y,.050,.050,.0046);rb(b,M.stahl,x-.010*t*2,y+.003,.050,.0105,.0045,.012,.001,0,0,a*.4)}glied(g,'gurt',b)}
+  g.userData={muendung:.645,hand:[0,-.036,-.275],griff:[-.0,-.073,.042],mag:[-.012,-.08,-.062],schiene:[.0795,-.030],huelse:[.03,.018,-.045]};return g}
+
+// Maschinenpistole 9 mm mit Rollenverschluss: 68 cm lang, gebogenes Magazin, Spannhebel links vorn, Schubstütze
+export function mp(){w_();const m=new Modell(),{alu,stahl,poly,gummi,loch,blank}=M,by=.024;
+  rohr(m,stahl,0,.030,-.135,[[0,0],[.0175,0],[.0192,.004],[.0192,.285],[.0175,.292],[0,.292]],36);rb(m,stahl,0,.012,.0,.0365,.030,.27,.005);for(const s of[-1,1]){rb(m,stahl,s*.0186,.030,.0,.0022,.007,.25,.001);rb(m,stahl,s*.0186,.0155,.05,.002,.005,.15,.001)}
+  rb(m,loch,-.0188,.037,.030,.002,.014,.052,.002);rb(m,blank,-.0192,.037,.028,.0014,.010,.040,.001);
+  // Spannrohr mit Hebel, Kornhalter, Lauf
+  m.zyl(stahl,0,.048,.215,.0098,.170,'z',.0098,22);rb(m,loch,.0095,.049,.215,.003,.005,.11,.001);m.zyl(stahl,0,by,.31,.0082,.10,'z',.0082,22);for(let i=0;i<3;i++){const a=i/3*PI*2;rb(m,stahl,Math.cos(a)*.0085,by+Math.sin(a)*.0085,.340,.004,.004,.008,.001,0,0,a)}m.zyl(loch,0,by,.3605,.0048,.001,'z');
+  rb(m,stahl,0,.040,.300,.012,.046,.013,.003);m.add(stahl,new THREE.TorusGeometry(.0118,.0018,10,30),0,.075,.300);m.zyl(stahl,0,.070,.300,.0011,.013,'y',.0009,8);
+  // Schlanker Handschutz mit Griffmulden
+  m.add(poly,profil([[.142,.040],[.142,-.002],[.150,-.010],[.272,-.010],[.284,-.002],[.288,.012],[.288,.036]],.043,.009));for(let i=0;i<9;i++)for(const s of[-1,1])rb(m,poly,s*.0222,.012,.160+i*.0128,.0016,.026,.0055,.0006);
+  // Griffgehäuse mit Sicherung
+  m.add(poly,profil([[-.118,.002],[.052,.002],[.056,-.012],[.048,-.018],[-.030,-.020],[-.100,-.020],[-.118,-.010]],.034,.004));griff(m,.018,.006,poly,.031);buegel(m,poly,[[-.006,-.042],[.040,-.044],[.052,-.018]],.011,.0045);abzug(m,.016,-.018);for(const s of[-1,1]){m.zyl(stahl,s*.0185,-.006,-.034,.0062,.004,'x',.0062,18);rb(m,stahl,s*.0212,-.009,-.026,.003,.0055,.018,.0012,.35);for(let i=0;i<3;i++)m.zyl([M.rot,blank,blank][i],s*.0176,-.012-i*.0045,-.010,.0012,.001,'x',.0012,8)}
+  // Magazinschacht und Halteknopf
+  rb(m,stahl,0,-.010,.092,.030,.040,.052,.004);rb(m,stahl,0,-.026,.060,.012,.022,.007,.002,.3);
+  // Montageschiene mit Klauen
+  for(const z of[-.075,.045])for(const s of[-1,1])rb(m,alu,s*.0165,.044,z,.008,.018,.022,.002,0,0,-s*.35);schiene(m,alu,0,.0535,-.100,.075);
+  // Schubstütze
+  for(const s of[-1,1])rb(m,stahl,s*.0195,.022,-.205,.0038,.0125,.20,.0012);rb(m,stahl,0,.022,-.132,.040,.032,.012,.003);m.add(gummi,profil([[-.298,.052],[-.312,.050],[-.316,-.068],[-.300,-.076],[-.292,-.060],[-.292,.040]],.034,.005));
+  const g=fertig(m),mm=new Modell();{let y=-.028,z=.092,a=0;const L=.028;for(let i=0;i<6;i++){a=-.02+i*.062;const c=Math.cos(a),s=Math.sin(a);y-=L*c/2;z+=L*s/2;rb(mm,stahl,0,y,z,.0205,L+.0025,.0365,.0022,-a);for(const e of[-1,1])rb(mm,stahl,e*.0105,y,z+.004,.0012,L+.002,.010,.0006,-a);y-=L*c/2;z+=L*s/2}rb(mm,stahl,0,y-.002,z,.0235,.0055,.0405,.002,-a)}glied(g,'mag',mm);
+  {const h=new Modell();h.zyl(stahl,.012,0,0,.0042,.022,'x',.0042,14);h.add(poly,new THREE.CapsuleGeometry(.0068,.014,6,14),.030,0,0,0,0,PI/2);glied(g,'hebel',h,[.004,.049,.262])}
+  g.userData={muendung:.372,hand:[0,-.010,-.215],griff:[0,-.077,.034],mag:[0,-.11,-.11],schiene:[.0600,-.0],huelse:[.03,.036,-.03],spann:[-.030,.049,-.262]};return g}
+
+// Dienstpistole 9 mm: 20 cm lang, Stahlschlitten auf Kunststoffrahmen, 17 Schuss
+export function pistole(){w_();const m=new Modell(),{alu,stahl,poly,loch,blank}=M;
+  m.add(poly,profil([[-.056,.016],[-.060,.004],[-.048,-.004],[-.052,-.016],[-.074,-.082],[-.078,-.100],[-.036,-.106],[-.033,-.094],[-.014,-.030],[-.004,-.012],[.030,-.012],[.036,-.004],[.112,.000],[.114,.016]],.0268,.0045));
+  for(const s of[-1,1]){for(let i=0;i<8;i++)for(let k=0;k<4;k++)rb(m,poly,s*.0136,-.036-i*.0072,-.030-i*.0026-k*.0072,.0012,.0040,.0042,.0005,.36);rb(m,stahl,s*.0140,.006,-.008,.002,.0045,.022,.001);bolzen(m,stahl,s*.0136,.004,.028,.0024)}
+  for(let i=0;i<3;i++)rb(m,poly,0,-.001-0,.062+i*.014,.022,.004,.006,.001);buegel(m,poly,[[-.012,-.034],[.030,-.036],[.040,-.024],[.038,-.004]],.010,.0045);abzug(m,.008,-.008);rb(m,stahl,0,.0165,.030,.022,.002,.16,.0006);
+  const g=fertig(m);
+  {const s=new Modell();s.add(stahl,profil([[-.064,.0],[-.066,.024],[-.060,.0285],[.118,.0285],[.126,.022],[.128,.0]],.0255,.0028));for(const e of[-1,1]){for(let i=0;i<8;i++)rb(s,stahl,e*.0128,.013,-.056+i*.0046,.0014,.020,.0020,.0005);for(let i=0;i<5;i++)rb(s,stahl,e*.0128,.012,.092+i*.0046,.0014,.016,.0020,.0005)}
+    rb(s,loch,-.0100,.0225,.022,.008,.013,.032,.001);rb(s,blank,-.0085,.0225,.022,.009,.011,.030,.001);s.zyl(blank,0,.013,.129,.0068,.003,'z',.0068,22);s.zyl(loch,0,.013,.1308,.0046,.001,'z');
+    // Kimme mit zwei hellen Punkten, Korn
+    for(const e of[-1,1]){rb(s,stahl,e*.0062,.0325,-.054,.0062,.008,.009,.0008);s.zyl(M.punkt||(M.punkt=new THREE.MeshStandardMaterial({color:0xe8efe4,emissive:0xa8ffb0,emissiveIntensity:.35})),e*.0062,.0328,-.0588,.0014,.0006,'z',.0014,12)}rb(s,stahl,0,.0320,.112,.0036,.0075,.008,.0006);s.zyl(M.punkt,0,.0338,.1078,.0013,.0006,'z',.0013,12);glied(g,'schlitten',s,[0,.018,0])}
+  {const k=new Modell();rb(k,stahl,0,-.060,-.046,.0195,.095,.028,.002,.27);rb(k,poly,0,-.107,-.058,.0275,.011,.045,.003,.12);glied(g,'mag',k)}
+  g.userData={muendung:.150,hand:[-.004,-.082,.020],griff:[0,-.050,.046],mag:[0,-.10,.056],huelse:[.02,.04,-.02],auge:[0,.0515,.058,.30],ein:1};return g}
+
+// Schwerer Revolver Kaliber .44: 6-Zoll-Lauf mit Laufschiene, Trommel für sechs Schuss, Holzgriffschalen
+export function revolver(){w_();const m=new Modell(),{stahl,holz,loch,blank,gummi}=M,by=.040,bl=M.bruen||(M.bruen=stoff(0x23262d,.24,.95,{kratz:.55,ei:1.4,blank:'.55,.55,.56'}));
+  rohr(m,bl,0,by,.052,[[.0,0],[.0125,0],[.0118,.150],[.0112,.155],[.0062,.156],[.0062,.12]],32);rb(m,bl,0,by+.0125,.130,.0088,.008,.155,.0015);for(let i=0;i<5;i++)rb(m,loch,0,by+.0105,.082+i*.026,.0095,.0032,.015,.001);m.add(bl,profil([[.052,.034],[.052,.018],[.120,.018],[.185,.025],[.200,.034]],.012,.003));m.zyl(loch,0,by,.2085,.0057,.001,'z');rb(m,bl,0,.0605,.196,.0034,.0095,.014,.0008);rb(m,M.rot,0,.0628,.1895,.0024,.005,.001,.0003);
+  // Rahmen mit Trommelfenster
+  m.add(bl,profil([[.056,.058],[.056,.012],[.046,-.004],[.012,-.010],[-.018,-.006],[-.020,.004],[.010,.010],[.010,.0095],[.052,.0095],[.052,.0565],[.0,.0565],[.0,.010],[-.020,.004],[-.044,.010],[-.044,.032],[-.026,.050],[-.012,.060]],.0165,.0022));rb(m,bl,0,.0605,-.004,.012,.006,.028,.001);for(const s of[-1,1])rb(m,bl,s*.0045,.0655,-.014,.0034,.006,.006,.0006);
+  // Hahn, Abzug, Griff
+  m.add(bl,profil([[-.030,.040],[-.026,.056],[-.034,.064],[-.050,.066],[-.052,.060],[-.040,.054],[-.040,.036]],.0072,.0012));buegel(m,bl,[[-.014,-.008],[-.008,-.030],[.018,-.036],[.040,-.024],[.044,-.002]],.0095,.0036);abzug(m,.010,-.004);
+  m.add(holz,profil([[-.020,.004],[-.046,.012],[-.056,.006],[-.070,-.026],[-.088,-.062],[-.098,-.094],[-.060,-.104],[-.050,-.090],[-.040,-.050],[-.030,-.016]],.0315,.0095));for(const s of[-1,1])bolzen(m,M.messing,s*.0160,-.046,-.060,.004);
+  const g=fertig(m);
+  {const t=new Modell(),sh=new THREE.Shape(),n=96;for(let i=0;i<=n;i++){const a=i/n*PI*2,k=Math.pow(Math.max(0,Math.cos(a*3+PI/2)**2),7),r=.0222-.0038*k;i?sh.lineTo(Math.cos(a)*r,Math.sin(a)*r):sh.moveTo(Math.cos(a)*r,Math.sin(a)*r)}const e=new THREE.ExtrudeGeometry(sh,{depth:.036,bevelEnabled:true,bevelSize:.0009,bevelThickness:.0012,bevelSegments:2});t.add(bl,e,0,0,-.018);for(let i=0;i<6;i++){const a=i/6*PI*2;t.zyl(M.messing,Math.cos(a)*.0142,Math.sin(a)*.0142,-.0205,.0066,.0022,'z',.0066,18);t.zyl(blank,Math.cos(a)*.0142,Math.sin(a)*.0142,-.0218,.0024,.0006,'z',.0024,12);t.zyl(loch,Math.cos(a)*.0142,Math.sin(a)*.0142,.0196,.0056,.0008,'z',.0056,16)}t.zyl(blank,0,0,.030,.0034,.03,'z',.0034,12);const x=glied(g,'trommel',t,[0,.0335,.031]);x.userData.p=x.position.clone()}
+  // Schnelllader: sechs Patronen in einem Halter
+  {const l=new Modell();l.zyl(gummi,0,0,-.030,.019,.014,'z',.017,24);l.zyl(M.alu,0,0,-.044,.008,.016,'z',.008,16);for(let i=0;i<6;i++){const a=i/6*PI*2;patrone(l,Math.cos(a)*.0142,Math.sin(a)*.0142,-.008,.040,.0060)}glied(g,'patrone',l)}
+  g.userData={muendung:.225,hand:[-.004,-.074,.030],griff:[0,-.044,.052],mag:[0,0,0],auge:[0,.0690,.010,.32],ein:1};return g}
+
+// Schweres Präzisionsgewehr 12,7 mm, Rückstoßlader: 1,45 m lang, Pfeilspitzen-Mündungsbremse, Zehnermagazin
+export function anti(){w_();const m=new Modell(),{alu,stahl,poly,gummi,loch,blank}=M,by=.036,sa=M.sand50||(M.sand50=stoff(0x6f6a58,.55,.35,{korn:.08,kratz:.7,blank:'.52,.5,.45'}));
+  // Oberes Gehäuse aus gekantetem Blech mit Entlastungsöffnungen
+  m.add(sa,profil([[-.215,.010],[-.215,.060],[-.205,.068],[.255,.068],[.262,.060],[.262,.006],[.10,.002]],.054,.0035));for(const s of[-1,1]){for(let i=0;i<5;i++)m.add(loch,new THREE.CapsuleGeometry(.0052,.018,4,12),s*.0265,.046,.118+i*.030,PI/2);rb(m,sa,s*.0275,.018,.02,.002,.006,.44,.001);for(const z of[-.19,-.10,.075,.24])bolzen(m,stahl,s*.0272,.030,z,.0045,.0022)}rb(m,loch,-.0272,.044,.030,.002,.024,.095,.002);rb(m,blank,-.0278,.044,.026,.0014,.018,.080,.002);
+  // Lauf, geriffelt, mit Mündungsbremse
+  rohr(m,stahl,0,by,.262,[[0,0],[.0245,0],[.0245,.040],[.0185,.050],[.0165,.30],[.0145,.520],[.0145,.560],[.0068,.560]],36);for(let i=0;i<8;i++){const a=i/8*PI*2;rb(m,loch,Math.cos(a)*.0168,by+Math.sin(a)*.0168,.46,.0024,.0055,.24,.001,0,0,a)}
+  m.add(stahl,profil([[0,-.018],[0,.018],[.012,.024],[.060,.024],[.130,.017],[.130,-.017],[.060,-.024],[.012,-.024]],.030,.004),0,by,.812);{const g=new THREE.Shape();[[-.016,0],[-.052,-.036],[-.052,-.046],[-.018,-.024],[.018,-.024],[.052,-.046],[.052,-.036],[.016,0]].forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));for(const z of[.868,.922]){const e=new THREE.ExtrudeGeometry(g,{depth:.030,bevelEnabled:true,bevelSize:.0015,bevelThickness:.002,bevelSegments:2});m.add(stahl,e,0,by+.015,z,PI/2)}for(const s of[-1,1])for(const z of[.858,.905])rb(m,loch,s*.0165,by,z,.006,.026,.016,.002,0,s*.5)}m.zyl(loch,0,by,.9435,.0072,.002,'z');
+  // Unteres Gehäuse, Griff, Schaftkappe mit dickem Gummi
+  m.add(sa,profil([[-.215,.012],[-.225,-.012],[-.20,-.030],[-.06,-.034],[.13,-.034],[.215,-.018],[.250,.008]],.044,.004));griff(m,-.020,-.004);buegel(m,stahl,[[-.040,-.052],[.010,-.054],[.022,-.034]]);abzug(m,-.016,-.030);rb(m,sa,0,.024,-.232,.050,.085,.035,.006);m.add(gummi,profil([[-.248,.072],[-.284,.066],[-.290,-.070],[-.262,-.078],[-.248,-.040]],.050,.010));for(let i=0;i<7;i++)rb(m,loch,0,-.054+i*.018,-.2885,.040,.004,.004,.001);m.add(gummi,profil([[-.20,.066],[-.20,.082],[-.09,.082],[-.09,.066]],.034,.008));
+  // Tragegriff, Zweibein ausgeklappt nach vorn
+  rb(m,stahl,-.0,.084,.225,.010,.030,.012,.002);m.zyl(poly,-.026,.100,.225,.0125,.060,'x',.0125,18);rb(m,stahl,0,-.010,.268,.050,.024,.030,.004);for(const s of[-1,1]){m.zyl(stahl,s*.032,-.028,.385,.0085,.22,'z',.0075,16);m.zyl(stahl,s*.032,-.028,.50,.0055,.05,'z',.0055,12);rb(m,stahl,s*.032,-.034,.528,.020,.030,.008,.003)}
+  schiene(m,alu,0,.0705,-.080,.175);
+  const g=fertig(m),k=new Modell();rb(k,sa,0,-.068,.045,.031,.100,.125,.004);for(const e of[-1,1])for(let i=0;i<3;i++)rb(k,sa,e*.0158,-.066,.010+i*.034,.0016,.080,.010,.0008);rb(k,sa,0,-.121,.045,.036,.010,.132,.003);patrone(k,0,-.010,.040,.105,.0098);glied(g,'mag',k);
+  {const h=new Modell();h.zyl(stahl,-.016,0,0,.0058,.030,'x',.0058,14);h.add(poly,new THREE.CapsuleGeometry(.0085,.012,6,14),-.036,0,0,0,0,PI/2);glied(g,'hebel',h,[-.027,.034,.058])}
+  g.userData={muendung:.95,hand:[0,-.052,-.205],griff:[0,-.087,.074],mag:[0,-.10,-.045],schiene:[.0775,.0],huelse:[.035,.045,-.03]};return g}
+
+// Handflammenwerfer: isoliertes Strahlrohr mit Zündflamme, Wechselkanister als Schulterstütze
+export function flammer(){w_();const m=new Modell(),{alu,stahl,poly,gummi,loch,blank}=M;
+  m.add(alu,profil([[-.055,-.018],[-.060,.030],[-.045,.046],[.150,.046],[.172,.034],[.172,-.012],[.08,-.022]],.052,.006));for(const s of[-1,1]){for(const [z,y] of[[-.04,.034],[.05,.034],[.14,.034],[-.03,-.008],[.13,-.006]])bolzen(m,stahl,s*.0262,y,z,.0036,.002);rb(m,poly,s*.0264,.014,.055,.002,.024,.10,.001)}m.zyl(blank,.030,.018,.115,.015,.012,'x',.015,28);m.zyl(M.punkt||(M.punkt=new THREE.MeshStandardMaterial({color:0xe8efe4,emissive:0xa8ffb0,emissiveIntensity:.35})),.0362,.018,.115,.0125,.0008,'x',.0125,28);rb(m,M.rot,.0368,.021,.117,.0006,.010,.0014,.0002,.7);
+  // Strahlrohr mit Lochblech, Düse, Zündlanze
+  m.zyl(stahl,0,.022,.32,.0125,.32,'z',.0125,24);rohr(m,stahl,0,.022,.175,[[.0225,0],[.0245,.002],[.0245,.235],[.0225,.237],[.0225,0]],36);for(let i=0;i<8;i++)for(let k=0;k<8;k++){const a=(k+(i%2)*.5)/8*PI*2;m.add(loch,new THREE.CylinderGeometry(.0052,.0052,.0012,12),Math.cos(a)*.0245,.022+Math.sin(a)*.0245,.192+i*.0275,0,0,a-PI/2)}
+  rohr(m,stahl,0,.022,.470,[[.012,0],[.0175,.004],[.0215,.040],[.0215,.052],[.019,.052],[.0135,.012],[.0135,0]],32);m.zyl(loch,0,.022,.484,.0125,.001,'z');m.zyl(blank,0,-.008,.36,.0042,.26,'z',.0042,14);rohr(m,blank,0,-.008,.486,[[.0042,0],[.0075,.004],[.0075,.022],[.0058,.022],[.0058,.004]],20);rb(m,stahl,0,.004,.44,.010,.030,.008,.002);
+  // Schlauchbogen vom Kanister zum Ventil
+  {const k=new THREE.CatmullRomCurve3([[-.018,.03,-.07],[-.046,.055,-.02],[-.040,.058,.06],[-.020,.044,.10]].map(p=>V(...p)));m.add(gummi,new THREE.TubeGeometry(k,26,.0068,10))}
+  griff(m,.032,.010);buegel(m,stahl,[[.010,-.040],[.064,-.042],[.076,-.020]]);abzug(m,.036,-.016);m.add(poly,profil([[.205,.000],[.243,.000],[.241,-.090],[.233,-.102],[.213,-.102],[.205,-.090]],.031,.009));for(let i=0;i<7;i++)m.add(poly,new THREE.TorusGeometry(.0168,.0015,6,20),0,-.022-i*.0105,.223,PI/2);
+  for(const s of[-1,1])rb(m,stahl,s*.030,-.020,-.075,.006,.010,.05,.002);
+  const g=fertig(m),k=new Modell(),ro=M.kan||(M.kan=stoff(0x8a2a1c,.42,.4,{kratz:.9,blank:'.6,.58,.55'}));rohr(k,ro,0,.004,-.345,[[0,.0],[.034,.004],[.0465,.018],[.0465,.235],[.036,.254],[.020,.262],[.020,.275],[0,.275]],40);for(const z of[-.31,-.13])k.add(stahl,new THREE.TorusGeometry(.0468,.0016,8,44),0,.004,z);rb(k,M.linse&&M.messing,0,.0512,-.22,.034,.0012,.06,.0004);k.add(gummi,profil([[-.340,.050],[-.362,.040],[-.362,-.048],[-.340,-.055]],.060,.008));k.zyl(blank,0,.004,-.080,.012,.018,'z',.012,20);glied(g,'mag',k,[0,0,0]);
+  g.userData={muendung:.52,hand:[0,-.050,-.223],griff:[0,-.073,.022],mag:[0,.004,.22],zuend:[0,-.008,-.512]};return g}
+
+// Sechsläufige Maschinenkanone 7,62 mm als Handausführung: Laufbündel, Elektromotor, Seitengriff, Gurtkasten
+export function gatling(){w_();const m=new Modell(),{alu,stahl,poly,gummi,loch,blank}=M;
+  rohr(m,alu,0,0,-.170,[[0,0],[.040,.002],[.052,.012],[.052,.105],[.058,.110],[.058,.165],[.050,.172],[.050,.215],[.030,.222]],44);for(let i=0;i<8;i++){const a=i/8*PI*2;bolzen(m,stahl,0,0,0,.0001,.0001);m.zyl(stahl,Math.cos(a)*.0525,Math.sin(a)*.0525,-.030,.0038,.056,'z',.0038,10)}
+  m.zyl(stahl,0,.074,-.085,.026,.125,'z',.026,30);m.zyl(alu,0,.074,-.155,.022,.016,'z',.018,26);for(let i=0;i<14;i++){const a=i/14*PI*2;rb(m,stahl,Math.cos(a)*.0262,.074+Math.sin(a)*.0262,-.085,.002,.004,.10,.0006,0,0,a)}rb(m,alu,0,.048,-.055,.040,.030,.06,.004);
+  // Rückengriff mit Abzug, Seitengriff links, Tragbügel
+  rb(m,alu,0,-.030,-.185,.034,.09,.030,.004);griff(m,-.150,-.032);buegel(m,stahl,[[-.170,-.078],[-.120,-.080],[-.110,-.052]]);abzug(m,-.146,-.054);m.zyl(alu,.070,-.012,.090,.0065,.055,'x',.0065,14);rb(m,alu,.036,-.006,.075,.026,.030,.060,.004);m.add(poly,new THREE.CapsuleGeometry(.0165,.075,8,20),.100,-.022,.090);for(let i=0;i<7;i++)m.add(poly,new THREE.TorusGeometry(.0168,.0015,6,20),.100,-.055+i*.011,.090,PI/2);
+  for(const z of[-.10,.035])rb(m,stahl,0,.105,z,.010,.060,.010,.002);m.zyl(poly,0,.137,-.032,.011,.15,'z',.011,18);
+  // Zuführung links: gegliederter Schlauch
+  rb(m,stahl,.052,-.020,-.060,.030,.050,.060,.004);
+  // Vorderer Ring
+  rohr(m,alu,0,0,.052,[[.050,0],[.054,.002],[.054,.022],[.050,.024],[.050,0]],44);
+  const g=fertig(m);
+  {const l=new Modell();for(let i=0;i<6;i++){const a=i/6*PI*2,x=Math.cos(a)*.0315,y=Math.sin(a)*.0315;l.zyl(stahl,x,y,.30,.0092,.56,'z',.0092,18);l.zyl(stahl,x,y,.572,.0108,.024,'z',.0108,18);l.zyl(loch,x,y,.5845,.0058,.001,'z',.0058,14)}for(const z of[.075,.26,.45,.545]){rohr(l,stahl,0,0,z,[[0,0],[.0445,0],[.0455,.002],[.0455,.012],[.0445,.014],[0,.014]],40);for(let i=0;i<6;i++){const a=(i+.5)/6*PI*2;l.zyl(loch,Math.cos(a)*.029,Math.sin(a)*.029,z+.0145,.007,.001,'z',.007,12)}}glied(g,'laeufe',l)}
+  {const k=new Modell();rb(k,M.oliv,.125,-.115,-.075,.110,.150,.200,.010);rb(k,M.oliv,.125,-.036,-.075,.116,.012,.206,.004);for(const z of[-.13,-.02])rb(k,stahl,.182,-.060,z,.006,.036,.022,.002);rb(k,M.messing,.182,-.115,-.075,.001,.020,.090,.0004);for(let i=0;i<8;i++){const t=i/7;rb(k,stahl,.105-t*.045,-.028+Math.sin(t*PI)*.030+t*.006,-.060,.012,.040,.056,.002,0,0,-.4+t*.9)}glied(g,'mag',k)}
+  g.userData={muendung:.60,hand:[-.104,-.040,-.082],griff:[0,-.115,.204],mag:[-.125,-.10,.075],huelse:[.05,-.03,.03]};return g}
+
+// Panzerfaust mit Überkalibergranate 110 mm: Abschussrohr als Einwegteil, Griffstück wird umgesetzt
+export function panzerfaust(){w_();const m=new Modell(),{alu,stahl,poly,gummi,loch,oliv,olivd}=M;
+  for(const z of[-.06,.12]){m.add(alu,new THREE.TorusGeometry(.0345,.0045,10,44),0,0,z)}rb(m,poly,0,-.050,.03,.034,.030,.24,.006);griff(m,.040,-.034);buegel(m,poly,[[.018,-.086],[.068,-.088],[.080,-.062]],.011,.0045);abzug(m,.044,-.060);m.add(poly,profil([[.135,-.060],[.172,-.060],[.170,-.140],[.162,-.150],[.143,-.150],[.135,-.138]],.031,.009));for(let i=0;i<6;i++)m.add(poly,new THREE.TorusGeometry(.0165,.0015,6,20),0,-.078-i*.0105,.153,PI/2);m.add(gummi,profil([[-.17,-.036],[-.06,-.036],[-.07,-.060],[-.11,-.074],[-.155,-.110],[-.175,-.104]],.040,.009));rb(m,alu,0,.043,.03,.026,.014,.17,.002);schiene(m,alu,0,.0525,-.045,.105);
+  const g=fertig(m),k=new Modell();rohr(k,oliv,0,0,-.420,[[.0270,0],[.0335,.0],[.0335,.012],[.0300,.018],[.0300,.700],[.0330,.705],[.0330,.730],[.0270,.732],[.0270,0]],44);for(const z of[-.30,-.20,.20,.26])k.add(olivd,new THREE.TorusGeometry(.0302,.0012,6,44),0,0,z);rb(k,M.band,0,.0305,-.25,.030,.001,.09,.0004);k.zyl(loch,0,0,-.405,.0268,.002,'z');
+  // Granate: Hals, Bauch, Spitze mit Abstandsrohr
+  rohr(k,olivd,0,0,.300,[[.0262,0],[.0262,.030],[.0300,.045],[.0530,.095],[.0550,.110],[.0550,.180],[.0535,.190],[.0290,.262],[.0170,.285],[.0150,.290],[.0150,.350],[.0120,.356],[0,.357]],52);k.add(M.messing,new THREE.TorusGeometry(.0552,.0012,6,52),0,0,.42);for(let i=0;i<8;i++){const a=i/8*PI*2;bolzen(k,stahl,0,0,0,.0001,.0001);k.zyl(stahl,Math.cos(a)*.0552,Math.sin(a)*.0552,.475,.0022,.004,'z',.0022,8)}glied(g,'mag',k);
+  g.userData={muendung:.66,hand:[0,-.105,-.153],griff:[0,-.117,.014],mag:[0,-.03,-.24],schiene:[.0595,-.03]};return g}
+
+// Splitterhandgranate: genarbter Stahlkörper, Zünder mit Bügel und Ring
+export function granate(){w_();const m=new Modell(),{olivd,stahl,blank}=M;const s=new THREE.SphereGeometry(.0305,32,24);s.scale(1,1.12,1);m.add(olivd,s,0,-.010,0);m.add(M.messing,new THREE.TorusGeometry(.0302,.0008,6,40),0,-.004,0,PI/2);rb(m,M.band,0,-.014,.0304,.020,.010,.001,.0003);m.zyl(stahl,0,.028,0,.0105,.014,'y',.0118,22);m.zyl(blank,0,.040,0,.0085,.014,'y',.0085,20);rb(m,blank,0,.048,-.004,.013,.004,.022,.001);m.add(blank,profil([[-.012,.050],[-.030,.044],[-.0365,.020],[-.0355,-.030],[-.0335,-.030],[-.0345,.020],[-.028,.041],[-.012,.046]],.012,.0006));
+  const g=fertig(m),r=new Modell();r.add(stahl,new THREE.TorusGeometry(.0125,.0012,8,30),.020,0,0,0,0,0);r.zyl(stahl,.004,0,0,.0012,.018,'x',.0012,8);glied(g,'ring',r,[.008,.041,0]);g.userData={griff:[0,-.018,0]};return g}

@@ -1,0 +1,33 @@
+// Wolken: eine Schicht aus Haufenwolken in 430 bis 760 m Höhe, die mit dem Wind über die Karte zieht.
+// Himmel, Schatten am Boden und Tageslicht benutzen dieselbe Dichtekarte: Wo eine Wolke vor der Sonne steht, liegt auch ihr Schatten
+import * as THREE from 'three';
+const N=512,WEIT=4200,FEIN=1130;export const WU={k:{value:null},p:{value:new THREE.Vector4(0,0,.6,0)},s:{value:null}},WL={an:true,art:'wechselhaft',grad:.5,vor:0,feld:0};
+let D=null;
+function backen(){const L=new Uint8Array(N*N*4);let sa=9;const r=()=>{sa=(sa*48271)%2147483647;return sa/2147483647};D=new Float32Array(N*N*2);
+  const gitter=n=>{const g=new Float32Array(n*n);for(let i=0;i<n*n;i++)g[i]=r();return(u,v)=>{u*=n;v*=n;const i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,x=a*a*(3-2*a),y=b*b*(3-2*b),A=(i,j)=>g[(j%n)*n+i%n];return(A(i,j)*(1-x)+A(i+1,j)*x)*(1-y)+(A(i,j+1)*(1-x)+A(i+1,j+1)*x)*y}};
+  // Zellen (Abstand zum nächsten Kern) geben die runden Türme einer Haufenwolke
+  const zellen=n=>{const P=Array.from({length:n*n},()=>[r(),r()]);return(u,v)=>{u*=n;v*=n;const i=Math.floor(u),j=Math.floor(v);let m=9;for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const p=P[((j+b+n)%n)*n+(i+a+n)%n],dx=i+a+p[0]-u,dy=j+b+p[1]-v,d=dx*dx+dy*dy;if(d<m)m=d}return 1-Math.min(1,Math.sqrt(m))}};
+  const a=gitter(5),b=gitter(11),c=gitter(23),z1=zellen(13),z2=zellen(29),f1=gitter(16),f2=gitter(37),f3=gitter(80),z3=zellen(22),z4=zellen(50);let lo=9,hi=-9;
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const u=i/N,v=j/N,o=(j*N+i)*2,g=a(u,v)*.44+b(u,v)*.2+c(u,v)*.07+z1(u,v)*.2+z2(u,v)*.12;D[o]=g;lo=Math.min(lo,g);hi=Math.max(hi,g);D[o+1]=f1(u,v)*.22+f2(u,v)*.14+f3(u,v)*.08+z3(u,v)*.34+z4(u,v)*.22}
+  for(let i=0;i<N*N;i++){D[i*2]=(D[i*2]-lo)/(hi-lo);L[i*4]=D[i*2]*255;L[i*4+1]=D[i*2+1]*255;L[i*4+3]=255}
+  const t=new THREE.DataTexture(L,N,N,THREE.RGBAFormat);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;WU.k.value=t}
+// Gemeinsame Bausteine für die Schatten in allen Materialien
+export const WOLKG=`float wkRoh(vec2 p){return texture2D(uWk,p/${WEIT}.+uWp.xy).r+(texture2D(uWk,p/${FEIN}.+uWp.xy*2.3).g-.5)*.34;}
+`;
+export function wolkenEin(sonne){WU.s.value=sonne;backen();
+  const C=THREE.ShaderChunk;C.lights_pars_begin='uniform sampler2D uWk;uniform vec4 uWp;uniform vec3 uWs;\n'+WOLKG+`float wkSch(vec3 w){if(uWp.w<=0.)return 1.;vec2 p=w.xz+uWs.xz/max(uWs.y,.12)*(470.-w.y);return 1.-uWp.w*smoothstep(uWp.z-.02,uWp.z+.13,wkRoh(p));}\n`+C.lights_pars_begin;
+  const a='getDirectionalLightInfo( directionalLight, directLight );';if(!C.lights_fragment_begin.includes(a))console.warn('Wolkenschatten nicht gesetzt');C.lights_fragment_begin=C.lights_fragment_begin.replace(a,a+'\n\t\tdirectLight.color*=wkSch((vec4(geometryPosition,0.)*viewMatrix).xyz+cameraPosition);')}
+const probe=(x,z,k)=>{let u=x*N|0,v=z*N|0;u=((u%N)+N)%N;v=((v%N)+N)%N;return D[(v*N+u)*2+k]},roh=(x,z)=>probe(x/WEIT+WU.p.value.x,z/WEIT+WU.p.value.y,0)+(probe(x/FEIN+WU.p.value.x*2.3,z/FEIN+WU.p.value.y*2.3,1)-.5)*.34,ss=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
+// Wetterlage aus der Uhr: Alle Mitspieler sehen denselben Himmel. vor = Bedeckung vor der Sonne am Ort, feld = Bedeckung ringsum
+const LAGE={heiter:.36,wechselhaft:.47,wolkig:.78,klar:0};let uz=0;
+export function wolkenSchritt(dt,p,nacht){const t=(window.WOLKZEIT??Date.now()/1000)%2e5,b=LAGE[WL.art]??.56;WL.grad=WL.art=='klar'?0:Math.max(0,Math.min(.92,b+.13*Math.sin(t/211)+.09*Math.sin(t/83+1.7)));WU.p.value.set(t*7.5/WEIT%1*1,t*3.1/WEIT%1,.86-.5*WL.grad,WL.an&&WL.grad>0?(nacht?.75:.88):0);
+  if((uz-=dt)<=0){uz=.12;const s=WU.s.value,k=470/Math.max(s.y,.12);let a=0,f=0;for(const [x,z] of[[0,0],[35,0],[-35,0],[0,35],[0,-35]])a+=ss(WU.p.value.z-.02,WU.p.value.z+.13,roh(p.x+s.x*k+x,p.z+s.z*k+z));for(let i=0;i<14;i++){const w=i*2.4,r=80+i*75;f+=ss(WU.p.value.z-.02,WU.p.value.z+.13,roh(p.x+Math.cos(w)*r,p.z+Math.sin(w)*r))}const an=WU.p.value.w>0?1:0,g=.12;WL.vor+=(a/5*an-WL.vor)*g*1.6;WL.feld+=(f/14*an-WL.feld)*g}}
+// Himmel: Strahl durch die Schicht, Licht zur Sonne hin abgetastet
+export const WOLKH=WOLKG+`uniform float uWn;
+vec4 wolken(vec3 q,vec3 s,vec2 fc,float nz,float ab,float a_){if(q.y<.012||uWp.w<=0.)return vec4(0.);float U=430.-cameraPosition.y,O=760.-cameraPosition.y,t0=U/q.y,t1=min(O/q.y,t0+1500.);if(t0>15000.)return vec4(0.);
+  float n=uWn,st=(t1-t0)/n,j=fract(52.9829189*fract(dot(fc,vec2(.06711056,.00583715))));vec3 C=vec3(0.);float T=1.;vec2 L=s.xz/max(s.y,.16);
+  vec3 hell=ab<.5?vec3(1.62,1.56,1.46):ab<1.5?vec3(2.2,1.12,.52):vec3(.50,.44,.48),dun=ab<.5?vec3(.40,.47,.57):ab<1.5?vec3(.40,.31,.42):vec3(.085,.105,.17);hell=mix(hell,vec3(.115,.13,.18),nz);dun=mix(dun,vec3(.014,.017,.027),nz);
+  for(float i=0.;i<24.;i++){if(i>=n||T<.03)break;vec3 P=cameraPosition+q*(t0+(i+j)*st);float h=clamp((P.y-430.)/330.,0.,1.);float d=wkRoh(P.xz+vec2(60.,-35.)*h)-uWp.z+(texture2D(uWk,(P.xz+P.y*vec2(1.7,1.1))/610.).g-.47)*(.20+.22*h)+(texture2D(uWk,(P.xz*vec2(1.,-1.)+P.y*vec2(-1.2,2.1))/173.).g-.47)*.17;float k=smoothstep(0.,.10,d-h*h*.70-h*.04-(1.-smoothstep(0.,.07,h))*.03);if(k>.004){float b=wkRoh(P.xz+L*85.)-uWp.z-min(1.,h+.26)*min(1.,h+.26)*.30,b2=wkRoh(P.xz+L*190.)-uWp.z-min(1.,h+.58)*min(1.,h+.58)*.30;float li=exp(-max(b,0.)*7.-max(b2,0.)*4.5)*(.42+.58*smoothstep(0.,.75,h));
+      vec3 f=mix(dun*(.72+.5*h),hell,li)+hell*pow(a_,7.)*.55*exp(-max(d,0.)*13.);float al=1.-exp(-k*st*.0125);C+=f*al*T;T*=1.-al;}}
+  float weg=exp(-pow(t0/6800.,2.))*smoothstep(.012,.05,q.y);return vec4(C*weg,(1.-T)*weg);}
+`;

@@ -1,0 +1,93 @@
+// Eroberung: die Stadt Viertel für Viertel einnehmen. Erfahrung, Material und Ausbau bleiben für immer erhalten, auch über Niederlagen hinweg
+import {V,rnd,wahl} from './kern.js';
+import {objekte,STAT} from './bauten.js';
+import {GEG,neu,ort,welleBauen} from './gegner.js';
+import {hoehe,WY,BASIS} from './gelaende.js';
+import {EF,heliFrei,heliKam} from './einsatz.js';
+import {bestellen,trSchritt,fracht,trWeg} from './transport.js';
+import {TYPEN} from './fahrzeuge.js';
+import {BS,raeumen,los} from './basis.js';
+import {maschinen} from './wellen.js';
+import {jagdStart,jagdSchritt} from './jagd.js';
+// Name, Mitte, Radius, Ertrag je Minute, Bonus
+export const VIERTEL=[
+ ['Altstadt',-56,-34,58,8,'Heimatbasis: Reparatur beim Einnehmen'],['Ausfallstraße',-560,0,56,10,'Schnellrestaurants und Tankstellen'],['Westsiedlung',-530,-374,62,8,'Reihenhäuser'],['Schlossviertel',-294,-136,68,12,'Residenzschloss'],['Domviertel',-22,-160,56,12,'Kathedrale'],
+ ['Hochhausviertel',46,-240,56,16,'Bürotürme'],['Fernsehturm',46,36,50,14,'Funk: Gegenangriffe werden früher gemeldet'],['Klinikviertel',116,108,50,12,'Klinikum'],['Großwohnsiedlung',458,250,64,10,'Plattenbauten'],['Einkaufszentrum',-124,288,68,18,'Handel'],
+ ['Stadionviertel',-464,288,66,12,'Stadion'],['Industriegürtel',46,-476,62,22,'Kraftwerk, Fabrik, Güterhof'],['Hafen',116,-440,56,20,'Containerhafen'],['Neustadt am Fluss',458,-68,64,16,'Bürotürme am Ostufer'],['Militärbasis',BASIS.x,BASIS.z,100,60,'Finale der Offensive']].map(([n,x,z,r,e,b],i)=>({n,x,z,r,e,b,i}));
+const BASE=VIERTEL.length-1,NOETIG=8;
+export const AUSBAU=[['panzer','Panzerung','+8 % Widerstand',60],['waffen','Bewaffnung','+8 % Schaden an Gegnern',60],['spezial','Spezialangriff','lädt 6 % schneller',80],['repar','Selbstreparatur','stellt laufend Zustand her',70],['bergung','Bergung','+8 % Material',50],['wall','Befestigung','eigene Viertel halten Angriffe öfter allein',90]];
+export const ER={an:false,art:'maschine',V:null,akt:null,ph:'',reserve:[],fz:[],t:0,halt:0,gegen:null,gt:150,pop:[],J:{kills:0,mw:true},auf:[],hinweis:null,haken:{}};
+// ---------- Spielstand ----------
+const LEER=()=>({v:1,off:1,xp:0,st:1,mat:0,bes:[],up:{},rek:0,z:0,auf:[],nr:0,ges:0});let sp=LEER();
+export function laden(){try{const o=JSON.parse(localStorage.getItem('abbruch-eroberung')||'null');if(o?.v===1)sp={...LEER(),...o,bes:(o.bes||[]).filter(i=>i>=0&&i<BASE)}}catch{}return sp}
+const sichern=()=>{sp.z=Date.now();try{localStorage.setItem('abbruch-eroberung',JSON.stringify(sp))}catch{}};
+export const stand=()=>sp;
+const up=k=>sp.up[k]||0;
+export const kosten=k=>{const a=AUSBAU.find(a=>a[0]==k);return Math.round(a[3]*Math.pow(1.32,up(k))/5)*5};
+export function ausbauen(k){const c=kosten(k);if(sp.mat<c)return false;sp.mat-=c;sp.up[k]=up(k)+1;wirken();sichern();return true}
+export const brauch=n=>Math.round(90*Math.pow(1.17,n-1)/10)*10;
+export const ertrag=()=>sp.bes.reduce((s,i)=>s+VIERTEL[i].e,0)*(1+.25*(sp.off-1))*(1+.08*up('bergung'));
+const F={panzer:()=>(1+.08*up('panzer'))*(1+.02*(sp.st-1)),waffen:()=>(1+.08*up('waffen'))*(1+.02*(sp.st-1))};
+// Für den Soldaten zählt die Panzerung als kleinerer Schaden, für die Maschine als mehr Zustand
+export const schutz=()=>sg()[2]/F.panzer();export const zustand=()=>F.panzer();
+// Schwierigkeit: Truppenstärke, Zustand der Gegner, Schaden am Spieler, wie viele zugleich angreifen
+const SG={soldat:[[.45,.55,.34,5],[.65,.72,.52,7],[1,1,1,13]],maschine:[[.7,.8,.75,10],[1,1,1,13],[1.3,1.2,1.2,15]]};
+export const schwere=()=>sp.sg??1;export const setzeSchwere=n=>{sp.sg=n;sichern()};const sg=()=>SG[ER.art=='soldat'?'soldat':'maschine'][schwere()]||SG.maschine[1];
+export const haerte=()=>1+.12*sp.bes.length+.55*(sp.off-1);
+function wirken(){const f=ER.m;if(!f?.rb||f.tot)return;const v=ER.grund*F.panzer(),k=f.hp/f.t.hp;f.t.hp=v;f.hp=v*k;f.spT=1+.06*up('spezial')}
+export function maschine(f,grund){ER.m=f;ER.grund=grund;wirken();f.hp=f.t.hp}
+function mat(n,p){n=Math.max(1,Math.round(n*(1+.08*up('bergung'))));sp.mat+=n;ER.pop.push(['+'+n+' Material',p]);return n}
+function erf(n){sp.xp+=n;while(sp.xp>=brauch(sp.st)){sp.xp-=brauch(sp.st);sp.st++;wirken();ER.melde?.('Stufe '+sp.st+' erreicht');ER.gross?.('Stufe '+sp.st,'Panzerung und Schaden +2 %, 40 Material');sp.mat+=40;const f=ER.m;if(f?.rb&&!f.tot)f.hp=f.t.hp}}
+// ---------- Aufträge: immer drei offen, erledigte werden durch schwerere ersetzt ----------
+const AUF={kill:['Schalte %n Gegner aus',8,4],tonnen:['Zerstöre %n Tonnen Gebäude',600,300],viertel:['Nimm %n Viertel ein',1,.35],fahrzeug:['Zerstöre %n Militärfahrzeuge',2,.8],abwehr:['Wehre %n Gegenangriffe ab',1,.3],nah:['Schalte %n Gegner aus nächster Nähe aus',3,1.5]};
+function auftraege(){while(sp.auf.length<3){const da=sp.auf.map(a=>a.k),k=wahl(Object.keys(AUF).filter(k=>!da.includes(k)&&(k!='abwehr'||sp.bes.length>=3)&&(k!='fahrzeug'||ER.art!='soldat'))),[,a,b]=AUF[k],n=Math.round(a+b*sp.nr*.5);sp.auf.push({k,n,i:0,l:Math.round(45+sp.nr*12)})}}
+export const auftragText=a=>AUF[a.k][0].replace('%n',a.n.toLocaleString('de-DE'))+' ('+Math.floor(Math.min(a.i,a.n)).toLocaleString('de-DE')+')';
+function fort(k,n=1){for(const a of sp.auf)if(a.k==k&&a.i<a.n){a.i+=n;if(a.i>=a.n){a.i=a.n;const m=mat(a.l);erf(a.l*.6);sp.nr++;ER.melde?.('Auftrag erledigt: +'+m+' Material');sp.auf.splice(sp.auf.indexOf(a),1);auftraege();sichern();break}}}
+// ---------- Beginn und Ende ----------
+export function beginnen(art){laden();ER.an=true;ER.art=art;ER.akt=null;ER.ph='';ER.nahe=ER.bfz=0;ER.reserve=[];ER.fz=[];ER.halt=0;ER.gegen=null;ER.gt=rnd(150,220);ER.pop=[];ER.J={kills:0,mw:true};ER.k0=0;ER.w0=STAT.weg;ER.s=0;ER.ein=0;ER.fund=0;GEG.abschuss=0;jagdStart();
+  // Erträge laufen weiter, während nicht gespielt wird, höchstens acht Stunden lang
+  let weg=0;if(sp.z&&sp.bes.length){const m=Math.min(480,(Date.now()-sp.z)/6e4);if(m>3){weg=Math.round(ertrag()*m*.35);sp.mat+=weg}}auftraege();sichern();return weg}
+export function enden(){ER.an=false;ER.m=null;for(const o of ER.fz)if(o.rb)EF.H.wegFz?.(o);ER.fz=[];ER.reserve=[];ER.akt=null;raeumen();jagdStart();sichern()}
+export function neuBeginnen(){const r=sp;sp=LEER();sichern();return r}
+export const offen=v=>v.i!==BASE||sp.bes.length>=NOETIG;
+export const mein=v=>sp.bes.includes(v.i);
+// Nächstes lohnendes Ziel für Kompass und Anzeige
+export function ziel(p){if(ER.gegen)return VIERTEL[ER.gegen.i];if(ER.akt)return ER.akt;let b=null,bd=1e9;for(const v of VIERTEL){if(mein(v)||!offen(v))continue;const d=Math.hypot(v.x-p.x,v.z-p.z)*(v.i==BASE?.6:1);if(d<bd){bd=d;b=v}}return b}
+// ---------- Besatzung eines Viertels ----------
+function truppe(v,k=1){const h=haerte();k*=sg()[0];ER.heil?.();const n=Math.max(1,Math.round((1+h*1.6)*k)),l=[];ER.reserve=[];if(ER.art=='soldat')l.push(...welleBauen(n,1)[1]);else{const s=Math.min(14,Math.round((3+h*1.7)*k));for(let i=0;i<s;i++)l.push('soldat');l.push(...welleBauen(Math.max(1,n-1),1)[1].filter((_,i)=>i%2==0));const z=Math.min(4,Math.floor((h-.9)*1.3*k));for(let i=0;i<z;i++)ER.reserve.push('fz:'+wahl(h>2.4?['panzer','spz','jeepmg','werfer']:h>1.6?['spz','jeepmg']:['jeepmg']));if(h>1.6&&z&&heliFrei()&&Math.random()<.4)ER.reserve[0]='fz:heli'}
+  for(let i=l.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[l[i],l[j]]=[l[j],l[i]]}ER.reserve.push(...l.slice(0,26));if(ER.alt?.i===v.i&&ER.alt.n<ER.reserve.length)ER.reserve.length=Math.max(1,ER.alt.n);ER.alt=null;ER.n0=ER.reserve.length;ER.rt=.2;ER.v=v}
+function platz(v,r){const g=GEG.gebiet.clone();GEG.gebiet.set(v.x,0,v.z);let b=null;for(let i=0;i<8;i++){const q=ort(r);if(Math.hypot(q[0]-v.x,q[1]-v.z)<v.r*1.7){b=q;break}b=b||q}GEG.gebiet.copy(g);return b}
+function nachschub(dt){if(!ER.reserve.length||(ER.rt-=dt)>0)return;const l=GEG.liste.filter(g=>!g.tot&&!g.basis).length+fracht();if(l>=sg()[3]){ER.rt=.6;return}const a=ER.reserve[0];ER.rt=.35;
+  if(a.startsWith('fz:')){const t=a.slice(3),q=platz(ER.v,t=='heli'?62:40);if(ER.fz.length>=3){ER.reserve.push(ER.reserve.shift());return}ER.reserve.shift();if(hoehe(...q)<WY+.7)return;const o=EF.H.neu?.(t,q[0],q[1],rnd(6.28));if(!o)return;o.einsatz=true;o.hp/=F.waffen()/Math.sqrt(haerte());los(o);if(t=='heli'){heliKam();const y=hoehe(...q)+36;o.rb.setTranslation({x:q[0],y,z:q[1]},true);o.p1.set(q[0],y,q[1]);o.p0.copy(o.p1);o.dz=1}ER.fz.push(o);return}
+  if(a=='soldat'){ER.reserve.shift();ER.rt=.1;const v=ER.v;bestellen(()=>v,g=>{haerten(g);g.er=1},()=>{GEG.abschuss++});return}
+  ER.reserve.shift();const q=platz(ER.v,34),g=neu(a,q[0],q[1]);haerten(g);g.er=1;g.sinn.hinweis?.(V(ER.v.x,2,ER.v.z),10)}
+export const haerten=g=>{g.hp*=sg()[1]*(1+(haerte()-1)*(ER.art=='soldat'?.22:.35))/F.waffen();g.hpm=g.hp};
+const rest=()=>GEG.liste.filter(g=>g.er&&!g.tot).length+ER.fz.length+ER.reserve.length+fracht();ER.rest=rest;
+function aufloesen(){trWeg();for(const g of GEG.liste.slice())if(g.er)g.entfernen();for(const o of ER.fz)if(o.rb)EF.H.wegFz?.(o);ER.fz=[];ER.reserve=[]}
+// ---------- Ablauf ----------
+export function schritt(dt,p,tot){if(!ER.an)return;trSchritt(dt);
+  // Zählen, was seit dem letzten Schritt gefallen ist
+  if(GEG.abschuss>ER.k0){const n=GEG.abschuss-ER.k0;ER.k0=GEG.abschuss;sp.ges+=n;erf(n*7);mat(n*3*(1+.1*haerte()));fort('kill',n)}if(ER.nahe){fort('nah',ER.nahe);ER.nahe=0}if(ER.bfz){fort('fahrzeug',ER.bfz);erf(ER.bfz*22);mat(ER.bfz*16);ER.bfz=0}
+  for(let i=ER.fz.length-1;i>=0;i--){const o=ER.fz[i];if(o.rb&&!o.tot){if(o.ki?.kipp>7||o.motor<=.05&&(o.lahm=(o.lahm||0)+dt)>12){o.hp=0;o.tot=true;o.zuend=.1}continue}ER.fz.splice(i,1);erf(22);mat(16);fort('fahrzeug')}
+  if((ER.s-=dt)<=0){ER.s=1;const w=(STAT.weg-ER.w0)/1000;if(w>1){ER.w0=STAT.weg;fort('tonnen',w);ER.fund+=w;if(ER.fund>60){const k=Math.floor(ER.fund/60);ER.fund-=k*60;sp.mat+=k;erf(k)}}ER.ein+=ertrag()/60;if(ER.ein>=1){const k=Math.floor(ER.ein);ER.ein-=k;sp.mat+=k}const f=ER.m;if(f?.rb&&!f.tot&&f.hp<f.t.hp)f.hp=Math.min(f.t.hp,f.hp+f.t.hp*.0012*up('repar'));if(Math.random()<.05)sichern()}
+  if(tot||!p)return;nachschub(dt);
+  // Dauerflucht bringt auch hier Verfolger
+  if(ER.akt&&ER.art=='maschine'){ER.J.m=ER.m;jagdSchritt(dt,ER.J)}
+  const nah=v=>Math.hypot(v.x-p.x,v.z-p.z);
+  // Gegenangriff auf ein eigenes Viertel
+  if(!ER.gegen&&!ER.akt&&sp.bes.length>=3&&(ER.gt-=dt)<=0){ER.gt=rnd(170,280);const v=VIERTEL[wahl(sp.bes)];if(Math.random()<Math.min(.75,.09*up('wall'))){ER.melde?.(v.n+' hat einen Angriff allein abgewehrt');fort('abwehr');mat(12)}else{ER.gegen={i:v.i,t:sp.bes.includes(6)?130:100,da:false};ER.melde?.('Gegenangriff auf '+v.n+'. Verteidige das Viertel')}}
+  const g=ER.gegen;if(g){const v=VIERTEL[g.i];if(!g.da){g.t-=dt;if(nah(v)<v.r*1.5){g.da=true;truppe(v,.8);ER.melde?.('Angreifer in '+v.n)}else if(g.t<=0){sp.bes.splice(sp.bes.indexOf(g.i),1);ER.gegen=null;ER.melde?.(v.n+' ist verloren');sichern()}}else if(!rest()){ER.gegen=null;const m=mat(50+18*haerte());erf(45);fort('abwehr');ER.gross?.(v.n+' gehalten','+'+m+' Material');sichern()}else if(nah(v)>v.r*3.6){aufloesen();sp.bes.splice(sp.bes.indexOf(g.i),1);ER.gegen=null;ER.melde?.(v.n+' ist verloren');sichern()}return}
+  // Viertel betreten, räumen, halten
+  let a=ER.akt;if(!a){for(const v of VIERTEL)if(!mein(v)&&v.i!==BASE&&nah(v)<v.r){a=ER.akt=v;ER.ph='kampf';ER.halt=0;truppe(v);ER.gross?.(v.n,'Besatzung ausschalten, dann das Viertel halten');break}
+    if(!a){const b=VIERTEL[BASE];ER.basisNah=nah(b)<b.r+60}return}
+  if(nah(a)>a.r*3){ER.melde?.(a.n+' aufgegeben');aufloesen();ER.akt=null;return}
+  if(rest()){ER.ph='kampf';ER.halt=Math.max(0,ER.halt-dt*.5);return}
+  ER.ph='halten';if(nah(a)<a.r*1.15)ER.halt+=dt/6;if(ER.halt>=1){sp.bes.push(a.i);const m=mat(70+30*haerte());erf(70+12*haerte());fort('viertel');const f=ER.m;if(f?.rb&&!f.tot)f.hp=Math.min(f.t.hp,f.hp+f.t.hp*.5);ER.heil?.();ER.gross?.(a.n+' eingenommen','+'+m+' Material, '+a.e+' pro Minute'+(sp.bes.length==NOETIG?'. Die Militärbasis ist jetzt angreifbar':''));ER.akt=null;ER.gt=Math.max(ER.gt,70);sichern()}}
+// Fällt die Basis, ist die Offensive gewonnen. Die nächste beginnt härter, aller Ausbau bleibt
+export function basisGefallen(){if(!ER.an)return;const m0=250*(1+.3*sp.off);if(!offen(VIERTEL[BASE])){const m=mat(m0*.4);erf(150);ER.gross?.('Militärbasis verwüstet','+'+m+' Material. Mit '+NOETIG+' Vierteln wird daraus der Sieg');return}
+  const m=mat(m0);erf(400);sp.rek=Math.max(sp.rek,sp.off);sp.off++;sp.bes=[];ER.gegen=null;ER.gt=260;ER.gross?.('Offensive '+(sp.off-1)+' gewonnen','+'+m+' Material, Erträge +25 %. Die Gegner formieren sich neu',7);sichern()}
+// Als Soldat bleibt erhalten, was schon ausgeschaltet ist. Nur auf „Schwer“ beginnt ein Viertel nach dem Tod von vorn
+export function gefallen(){const mild=ER.art=='soldat'&&schwere()<2;if(ER.akt){if(mild)ER.alt={i:ER.akt.i,n:rest()};aufloesen();ER.akt=null}if(mild&&ER.gegen?.da){aufloesen();ER.gegen.da=false;ER.gegen.t=75}if(ER.gegen?.da){aufloesen();const v=VIERTEL[ER.gegen.i];sp.bes.splice(sp.bes.indexOf(ER.gegen.i),1);ER.gegen=null;ER.melde?.(v.n+' ist verloren')}sichern()}
+// ---------- Karte ----------
+export function karte(x,f,gross){for(const v of VIERTEL){const [a,b]=f(v),e=mein(v),g=ER.gegen?.i===v.i,[c]=f({x:v.x+v.r,z:v.z}),r=Math.max(9,Math.hypot(f({x:v.x+v.r,z:v.z})[0]-a,f({x:v.x+v.r,z:v.z})[1]-b));x.beginPath();x.arc(a,b,r,0,7);x.fillStyle=g?(performance.now()%700<350?'#ff3b2ab0':'#ffb03a90'):e?'#2f8fe05c':offen(v)?'#d8402a55':'#40404055';x.fill();x.lineWidth=2;x.strokeStyle=e?'#2f8fe0':offen(v)?'#d8402a':'#555';x.stroke();if(gross&&v.i!==BASE){x.font='700 15px "Barlow Condensed","Arial Narrow",sans-serif';x.textAlign='center';x.lineWidth=3.5;x.strokeStyle='#ffffffd8';x.fillStyle=e?'#0d4f8c':'#8c1f10';x.strokeText(v.n,a,b);x.fillText(v.n,a,b)}}}
+laden();
