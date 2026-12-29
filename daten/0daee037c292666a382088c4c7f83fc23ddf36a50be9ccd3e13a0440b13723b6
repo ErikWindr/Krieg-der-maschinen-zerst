@@ -12,7 +12,9 @@ async function holen(u,max,frist=20000,beim){const ab=new AbortController(),t=se
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 // Dateinamen aus dem Netz: nur einfache Namen unterhalb des Zielordners
 const sicherName=n=>typeof n==='string'&&n.length<160&&/^[A-Za-z0-9ÄÖÜäöüß_.\-/ ]+$/.test(n)&&!n.startsWith('/')&&!n.split('/').some(t=>!t||t==='.'||t==='..');
-async function pruefen(){const u=server();if(!u)return{art:'keinserver'};/* Unterschrift und Liste in einer Datei, damit sie auf dem Server nie auseinanderlaufen */const alles=await holen(u+'neu.txt?t='+Date.now(),2e6),i=alles.indexOf(10);if(i<1||i>300)throw new Error('Unterschrift fehlt');const roh=alles.subarray(i+1);if(!crypto.verify(null,roh,OEFF,Buffer.from(alles.subarray(0,i).toString().trim(),'base64')))throw new Error('Unterschrift stimmt nicht');const m=JSON.parse(roh.toString('utf8'));
+// Erste Zeile Unterschrift, danach der Inhalt
+function echt(alles){const i=alles.indexOf(10);if(i<1||i>300)throw new Error('Unterschrift fehlt');const roh=alles.subarray(i+1);if(!crypto.verify(null,roh,OEFF,Buffer.from(alles.subarray(0,i).toString().trim(),'base64')))throw new Error('Unterschrift stimmt nicht');return roh}
+async function pruefen(){const u=server();if(!u)return{art:'keinserver'};/* Unterschrift und Liste in einer Datei, damit sie auf dem Server nie auseinanderlaufen */const m=JSON.parse(echt(await holen(u+'neu.txt?t='+Date.now(),2e6)).toString('utf8'));if(m.id)throw new Error('Liste ungültig: falsches Paket');
   if(!/^[0-9.]{1,12}$/.test(m.version||'')||!Array.isArray(m.dateien)||m.dateien.length>3000)throw new Error('Liste unlesbar');if(!S.neuer(m.version,S.version))return{art:'aktuell',version:m.version};
   if(String(m.laufzeit)!==LAUFZEIT)return{art:'installer',version:m.version,adresse:/^https:\/\//.test(m.installer||'')?m.installer:''};for(const [n,h,g] of m.dateien)if(!sicherName(n)||!/^[0-9a-f]{64}$/.test(h)||!(g>=0&&g<3e8))throw new Error('Liste ungültig');return{art:'neu',version:m.version,m,u}}
 async function laden({m,u},melde){const ziel=path.join(S.daten,m.version),neu=path.join(S.daten,'.neu');await fsp.rm(neu,{recursive:true,force:true});await fsp.mkdir(neu,{recursive:true});
@@ -22,4 +24,4 @@ async function laden({m,u},melde){const ziel=path.join(S.daten,m.version),neu=pa
   if(S.lesen(path.join(neu,'version.json'))?.version!==m.version)throw new Error('Stand unvollständig');await fsp.rm(ziel,{recursive:true,force:true});await fsp.rename(neu,ziel);const alt=S.lesen(S.merk)?.version;await fsp.writeFile(S.merk,JSON.stringify({version:m.version,alt:alt||null,gut:false,versuche:0}));
   // Nur der neue und der vorige Stand bleiben liegen
   for(const d of await fsp.readdir(S.daten))if(/^[0-9.]+$/.test(d)&&d!==m.version&&d!==alt&&path.join(S.daten,d)!==S.ordner)await fsp.rm(path.join(S.daten,d),{recursive:true,force:true}).catch(()=>{})}
-module.exports={server,setzen,pruefen,laden,sicherName,adresse};
+module.exports={holen,echt,server,setzen,pruefen,laden,sicherName,adresse};

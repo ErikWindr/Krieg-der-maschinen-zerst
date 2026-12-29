@@ -2,7 +2,7 @@
 const {app,BrowserWindow,protocol,ipcMain,shell,Menu,net}=require('electron');
 const lan=require('./lan.js'),welt=require('./welt.js');
 const path=require('path'),os=require('os'),{pathToFileURL}=require('url');
-const neu=require('./neu.js'),fs=require('fs');
+const neu=require('./neu.js'),bib=require('./bib.js'),fs=require('fs');
 const S=app.commandLine;
 S.appendSwitch('force_high_performance_gpu');       // bei zwei Grafikchips die stärkere nehmen
 S.appendSwitch('ignore-gpu-blocklist');
@@ -21,24 +21,30 @@ S.appendSwitch('js-flags','--max-old-space-size=4096');
 if(process.argv.includes('--selbsttest')){S.appendSwitch('use-gl','angle');S.appendSwitch('use-angle','swiftshader');S.appendSwitch('enable-unsafe-swiftshader')}
 protocol.registerSchemesAsPrivileged([{scheme:'spiel',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true,codeCache:true}}]);
 if(!app.requestSingleInstanceLock())app.quit();app.on('second-instance',()=>{const w=f||start;if(w){if(w.isMinimized())w.restore();w.focus()}});
-let f,start;const TEST=process.argv.includes('--selbsttest');
+let f,start,ende=false;const TEST=process.argv.includes('--selbsttest');
 let nBuch=0;const buch=t=>{if(nBuch++>200)return;try{require('fs').appendFileSync(path.join(app.getPath('userData'),'fehler.txt'),new Date().toISOString()+' '+String(t).slice(0,900)+'\n')}catch{}};
 ipcMain.on('fehler',(e,t)=>buch(t));app.on('child-process-gone',(e,d)=>buch('Prozess beendet: '+JSON.stringify(d)));
 app.whenReady().then(()=>{
   try{os.setPriority(os.constants.priority.PRIORITY_ABOVE_NORMAL)}catch{}
   // spiel://app liefert das Spiel, spiel://start den Launcher
   const W={app:path.join(__dirname,'spiel'),start:path.join(__dirname,'launcher')};
-  protocol.handle('spiel',r=>{const u=new URL(r.url),wurzel=W[u.hostname];if(!wurzel)return new Response('',{status:404});const p=path.normalize(path.join(wurzel,decodeURIComponent(u.pathname)));if(p!==wurzel&&!p.startsWith(wurzel+path.sep))return new Response('',{status:403});return net.fetch(pathToFileURL(p).toString())});
+  protocol.handle('spiel',r=>{const u=new URL(r.url);/* Bilder des Katalogs */if(u.hostname==='start'&&u.pathname.startsWith('/netz/')){return bib.bild(u.pathname.slice(6)).then(p=>p?net.fetch(pathToFileURL(p).toString()):new Response('',{status:404})).catch(()=>new Response('',{status:404}))}const wurzel=W[u.hostname]||bib.ordner(u.hostname);if(!wurzel)return new Response('',{status:404});const p=path.normalize(path.join(wurzel,decodeURIComponent(u.pathname)));if(p!==wurzel&&!p.startsWith(wurzel+path.sep))return new Response('',{status:403});return net.fetch(pathToFileURL(p).toString())});
   Menu.setApplicationMenu(null);if(TEST||process.argv.includes('--direkt'))spielen();else launcher()});
 // ---------- Launcher ----------
-function launcher(){start=new BrowserWindow({width:1180,height:760,minWidth:880,minHeight:600,backgroundColor:'#0d1012',show:false,icon:path.join(global.STAND.grund,'..','icon.png'),webPreferences:{preload:path.join(__dirname,'launcher','bruecke.js'),contextIsolation:true,sandbox:true,nodeIntegration:false}});start.once('ready-to-show',()=>{start.show();global.STAND.gut();aktualisieren()});start.on('closed',()=>{start=null});start.webContents.setWindowOpenHandler(()=>({action:'deny'}));start.webContents.on('will-navigate',e=>e.preventDefault());start.loadURL('spiel://start/index.html')}
+function launcher(){start=new BrowserWindow({width:1240,height:800,minWidth:920,minHeight:620,title:'KWW GAMES',backgroundColor:'#101217',show:false,icon:path.join(__dirname,'launcher','kww.png'),webPreferences:{preload:path.join(__dirname,'launcher','bruecke.js'),contextIsolation:true,sandbox:true,nodeIntegration:false}});start.once('ready-to-show',()=>{start.show();global.STAND.gut();aktualisieren().then(paketeNeu)});start.on('closed',()=>{start=null});start.webContents.setWindowOpenHandler(()=>({action:'deny'}));start.webContents.on('will-navigate',e=>e.preventDefault());start.loadURL('spiel://start/index.html')}
 let lage={art:'pruefen'},laeuft=false,install='';const melden=l=>{lage=l;if(start&&!start.isDestroyed())start.webContents.send('l-lage',l)};
 async function aktualisieren(){if(laeuft)return;laeuft=true;try{melden({art:'pruefen'});const e=await neu.pruefen();if(e.art!=='neu'){install=e.adresse||'';melden({art:e.art,version:e.version,adresse:!!e.adresse});return}let t=0;melden({art:'laden',version:e.version,n:0,ges:0});await neu.laden(e,(n,ges)=>{if(Date.now()-t>90||n>=ges){t=Date.now();melden({art:'laden',version:e.version,n,ges})}});melden({art:'fertig',version:e.version});/* Das Spiel läuft noch nicht: gleich mit dem neuen Stand neu starten */if(!f)setTimeout(()=>{app.relaunch();app.exit(0)},1400)}catch(x){buch('Update: '+x.message);melden({art:/Unterschrift|Prüfsumme|zu groß|ungültig|Pfad/.test(x.message)?'faul':'offline',grund:String(x.message).slice(0,120)})}finally{laeuft=false}}
+// Installierte Spiele aus dem Shop auf den neuesten Stand bringen
+const spielMeldung=o=>{if(start&&!start.isDestroyed())start.webContents.send('l-spiel',o)};
+async function paket(id){let t=0;try{const v=await bib.installieren(id,(n,ges)=>{if(Date.now()-t>90||n>=ges){t=Date.now();spielMeldung({id,art:'laden',n,ges})}});spielMeldung({id,art:'fertig',version:v})}catch(x){buch('Spiel '+id+': '+x.message);spielMeldung({id,art:'fehler',grund:/Unterschrift|Prüfsumme|ungültig|veraltet|Pfad/.test(x.message)?'faul':'offline'})}}
+async function paketeNeu(){try{for(const s of(await bib.liste(true)).spiele)if(s.paket&&s.alt)await paket(s.id)}catch{}spielMeldung({art:'liste'})}
+const fenster=new Map();
+function starten(id){const p=bib.ordner(id);if(!p)return;const da=fenster.get(id);if(da){da.focus();return}const w=new BrowserWindow({width:1280,height:800,minWidth:640,minHeight:480,backgroundColor:'#101217',show:false,icon:path.join(__dirname,'launcher','kww.png'),webPreferences:{contextIsolation:true,sandbox:true,nodeIntegration:false}});fenster.set(id,w);w.once('ready-to-show',()=>{w.show();start?.hide()});w.on('closed',()=>{fenster.delete(id);if(!fenster.size&&!f){if(start&&!start.isDestroyed())start.show();else launcher()}});w.webContents.setWindowOpenHandler(()=>({action:'deny'}));w.webContents.on('will-navigate',(e,u)=>{if(!u.startsWith('spiel://'+id+'/'))e.preventDefault()});w.webContents.session.setPermissionRequestHandler((x,a,cb)=>cb(['pointerLock','fullscreen','clipboard-sanitized-write','local-network-access','local-network','loopback-network'].includes(a)));w.webContents.on('before-input-event',(e,i)=>{if(i.type==='keyDown'&&i.key==='F11'){w.setFullScreen(!w.isFullScreen());e.preventDefault()}});w.loadURL('spiel://'+id+'/index.html')}
 const vonStart=e=>start&&e.sender===start.webContents;
-ipcMain.handle('l-stand',e=>vonStart(e)?{version:global.STAND.version,server:neu.server(),lage,ordner:global.STAND.daten}:null);ipcMain.on('l-spielen',e=>{if(vonStart(e)&&!(laeuft&&lage.art==='laden')&&lage.art!=='fertig')spielen()});ipcMain.on('l-pruefen',e=>{if(vonStart(e))aktualisieren()});ipcMain.handle('l-server',(e,a)=>vonStart(e)?neu.setzen(String(a||'').slice(0,300)):null);ipcMain.on('l-installer',e=>{if(vonStart(e)&&install)shell.openExternal(install)});ipcMain.on('l-ordner',e=>{if(vonStart(e))shell.openPath(global.STAND.daten)});ipcMain.on('l-ende',e=>{if(vonStart(e))app.quit()});
+ipcMain.handle('l-stand',e=>vonStart(e)?{version:global.STAND.version,server:neu.server(),lage,ordner:global.STAND.daten}:null);ipcMain.handle('l-bib',(e,n)=>vonStart(e)?bib.liste(!!n):null);ipcMain.on('l-holen',(e,id)=>{if(vonStart(e))paket(String(id))});ipcMain.handle('l-weg',(e,id)=>vonStart(e)&&!fenster.has(String(id))?bib.entfernen(String(id)):false);ipcMain.on('l-start',(e,id)=>{if(vonStart(e))starten(String(id))});ipcMain.on('l-spielen',e=>{if(vonStart(e)&&!(laeuft&&lage.art==='laden')&&lage.art!=='fertig')spielen()});ipcMain.on('l-pruefen',e=>{if(vonStart(e))aktualisieren()});ipcMain.handle('l-server',(e,a)=>vonStart(e)?neu.setzen(String(a||'').slice(0,300)):null);ipcMain.on('l-installer',e=>{if(vonStart(e)&&install)shell.openExternal(install)});ipcMain.on('l-ordner',e=>{if(vonStart(e))shell.openPath(global.STAND.daten)});ipcMain.on('l-ende',e=>{if(vonStart(e))app.quit()});
 function spielen(){if(f)return;
   f=new BrowserWindow({width:1600,height:900,minWidth:800,minHeight:500,backgroundColor:'#15181a',fullscreen:!process.argv.includes('--fenster')&&!process.argv.includes('--selbsttest'),show:false,icon:path.join(global.STAND.grund,'..','icon.png'),webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,sandbox:true,nodeIntegration:false,backgroundThrottling:false}});
-  f.once('ready-to-show',()=>{f.show();start?.close()});f.on('closed',()=>{f=null});
+  f.once('ready-to-show',()=>{f.show();start?.close()});f.on('closed',()=>{f=null;lan.stopp();welt.schliessen();if(!TEST&&!ende&&!process.argv.includes('--direkt'))launcher()});
   f.webContents.on('render-process-gone',(e,d)=>{buch('Spiel beendet: '+JSON.stringify(d));if(d.reason!=='clean-exit'&&nBuch<20)f.reload()});
   f.webContents.setWindowOpenHandler(({url})=>{if(url.startsWith('https://'))shell.openExternal(url);return{action:'deny'}});
   f.webContents.on('will-navigate',(e,u)=>{if(!u.startsWith('spiel://')){e.preventDefault();if(u.startsWith('https://'))shell.openExternal(u)}});
@@ -53,10 +59,10 @@ ipcMain.on('lan-stopp',()=>lan.stopp());
 lan.beimEnde=()=>{welt.schliessen()};
 ipcMain.handle('welt-auf',async()=>{const p=lan.port();if(!p)return{ok:false,grund:'kein-spiel'};const k=lan.weltAuf();const e=await welt.oeffnen(p);if(!lan.port()){welt.schliessen();return{ok:false,grund:'kein-spiel'}}return{ok:!!(e.ip4||e.ip6),k,port:e.port||p,ip4:e.ip4,ip6:e.ip6,grund:e.grund,lokal:e.lokal,intern:p}});
 ipcMain.handle('welt-zu',async()=>{lan.weltZu();await welt.schliessen()});
-let weg=false;app.on('before-quit',e=>{if(weg||!welt.offen())return;e.preventDefault();weg=true;Promise.race([welt.schliessen(),new Promise(r=>setTimeout(r,2500))]).then(()=>app.quit())});
+let weg=false;app.on('before-quit',e=>{ende=true;if(weg||!welt.offen())return;e.preventDefault();weg=true;Promise.race([welt.schliessen(),new Promise(r=>setTimeout(r,2500))]).then(()=>app.quit())});
 ipcMain.on('lan-suche',()=>lan.suche(l=>{if(f&&!f.isDestroyed())f.webContents.send('lan-gef',l)}));
 // Nur auf Knopfdruck im Menü: öffnet die Windows-Einstellungen für die Grafikkarte. Das Spiel ändert selbst nichts am System
 ipcMain.handle('gpu-stark',async()=>{if(process.platform!=='win32')return{ok:false};await shell.openExternal('ms-settings:display-advancedgraphics');return{ok:true}});
-ipcMain.on('ende',()=>app.quit());
+ipcMain.on('ende',e=>{if(f&&e.sender===f.webContents&&!process.argv.includes('--direkt'))f.close();else app.quit()});
 ipcMain.on('voll',()=>f&&f.setFullScreen(!f.isFullScreen()));
 app.on('window-all-closed',()=>app.quit());
