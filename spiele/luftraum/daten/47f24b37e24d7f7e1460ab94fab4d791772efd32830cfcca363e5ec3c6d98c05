@@ -70,7 +70,7 @@ export function platzSetzen(J){for(const o of[PLATZ,BAHN,KNOTEN,STAND])for(const
 // n: Flüge, takt: Sekunden zwischen zwei Flügen, zeit: Tageszeit, wetter: klar|wolkig|regen|nebel|gewitter
 const S=(t,x,o)=>({titel:t,text:x,zeit:12,wetter:'klar',tower:0,cross:0,lesefehler:0,notfall:0,...o});
 export const KARRIERE={
- ground:{name:'Ground Control',raum:'tower',kurz:'Der Tower von Falkenberg. Du führst Flugzeuge vom Stand zur Bahn und zurück.',stufen:[
+ ground:{name:'Ground Control',raum:'tower',kurz:'Der Tower. Du führst Flugzeuge vom Stand zur Bahn und zurück.',stufen:[
   S('Erster Funkspruch','Drei Abflüge, viel Zeit. Zurückstoßen, rollen lassen, an den Tower übergeben.',{n:3,takt:95,an:0,hilfe:1}),
   S('Ankunft','Gelandete Flugzeuge wollen an ihren Stand. Achte auf die Rollwege.',{n:4,takt:85,an:1,hilfe:1}),
   S('Vormittagswelle','An- und Abflüge zugleich.',{n:8,takt:62,an:.5,zeit:9.5,wetter:'wolkig'}),
@@ -97,6 +97,45 @@ export const KARRIERE={
   S('Gewitterfront','Eine Front liegt quer im Sektor.',{n:14,takt:50,zu:.3,ab:.2,wetter:'gewitter'}),
   S('Funkmissverständnisse','Hör genau hin, was zurückgelesen wird.',{n:16,takt:45,zu:.3,ab:.2,lesefehler:.12}),
   S('Voller Sektor','Zweiundzwanzig Flüge und ein Notsinkflug.',{n:22,takt:38,zu:.3,ab:.2,lesefehler:.07,notfall:1})]}};
-export const RANG=[[0,'Trainee'],[4,'Assistent'],[10,'Lotse'],[18,'Lotse mit Berechtigung'],[28,'Senior-Lotse'],[40,'Schichtleiter'],[54,'Wachleiter'],[68,'Chef der Flugsicherung']];
+// Weltweite Einsätze: je Arbeitsplatz eine Schicht an jedem echten Flughafen. Sie hängen hinter den acht Schichten in Falkenberg, damit alte Sterne gültig bleiben
+export const DAHEIM=8,WELT_AB=3;
+const P=(platz,t,x,o)=>S(t,x,{platz,...o});
+KARRIERE.ground.stufen.push(
+  P('dresden','Eine Bahn für alle','Starts und Landungen teilen sich die einzige Piste. Lass keine Lücke ungenutzt.',{n:8,takt:82,an:.5,tower:1,hilfe:1}),
+  P('leipzig','Nachtsprung der Frachter','Bei Nacht kommen die Frachter. Ihr Vorfeld liegt südlich der Südbahn.',{n:9,takt:78,an:.5,tower:1,cross:.6,zeit:23}),
+  P('berlin','Morgen in der Hauptstadt','Zwei Bahnen, ein Terminal dazwischen und ein enger Innenhof.',{n:10,takt:66,an:.5,tower:1,cross:.1,zeit:7}),
+  P('muenchen','Umsteigewelle','Alle wollen gleichzeitig weg, und die Rollwege sind lang.',{n:12,takt:60,an:.42,tower:1,cross:.1,zeit:16.5,wetter:'wolkig'}),
+  P('london','Dichter Takt','Eine Bahn nur für Landungen, eine nur für Starts. Nebel liegt über den Rollwegen.',{n:14,takt:56,an:.5,tower:1,cross:.1,zeit:8,wetter:'nebel'}),
+  P('paris','Vier Pisten','Wer außen landet, muss die innere Bahn kreuzen. Freigeben darfst nur du.',{n:14,takt:58,an:.55,tower:1,cross:.15,zeit:13}),
+  P('frankfurt','Drehkreuz im Regen','Drei Bahnen, nasser Asphalt, unaufmerksame Piloten.',{n:15,takt:54,an:.5,tower:1,cross:.2,zeit:18.5,wetter:'regen',lesefehler:.08}),
+  P('losangeles','Zwei Bahnpaare','Im Norden und Süden landen sie außen und starten innen.',{n:16,takt:50,an:.52,tower:1,cross:.15,zeit:18.5}),
+  P('dubai','Großraumjets bei Nacht','Um Mitternacht rollen hier fast nur Großraumjets.',{n:16,takt:52,an:.5,tower:1,cross:.2,zeit:23.5,schwer:.75}),
+  P('tokio','Insel in der Bucht','Kurze Wege, wenig Platz, viel Verkehr. Und ein Notfall.',{n:18,takt:48,an:.5,tower:1,cross:.1,zeit:10,wetter:'wolkig',notfall:1}),
+  P('newyork','Rushhour am Kennedy','Der volle Flughafen am Abend. Danach schreckt dich nichts mehr.',{n:22,takt:43,an:.5,tower:1,cross:.15,zeit:18.6,wetter:'wolkig',lesefehler:.08,notfall:1}));
+KARRIERE.approach.stufen.push(
+  P('dresden','Perlenkette','Eine einzige Landebahn. Reihe alle sauber hintereinander auf.',{n:4,takt:160,an:1,hilfe:1}),
+  P('leipzig','Zwei Bahnen, viel Platz','Verteile die Anflüge auf Nord und Süd.',{n:6,takt:120,an:.85,zeit:23,mix:1}),
+  P('berlin','Wochenendverkehr','Anflüge und Abflüge mischen sich.',{n:8,takt:105,an:.65}),
+  P('muenchen','Vor den Alpen','Dichter Verkehr aus allen Richtungen.',{n:9,takt:96,an:.68,wetter:'wolkig'}),
+  P('paris','Vier Pisten, zwei Anflüge','Gelandet wird ganz im Norden und ganz im Süden.',{n:10,takt:92,an:.68}),
+  P('tokio','Über der Bucht','Schwere Jets und kurze Abstände.',{n:10,takt:90,an:.7,mix:1}),
+  P('losangeles','Aus der Wüste ans Meer','Zwei Landebahnen weit auseinander, Abflüge dazwischen.',{n:11,takt:88,an:.68,mix:1}),
+  P('london','Eine Landebahn für alle','Heathrow landet auf einer Bahn. Abstände sind alles.',{n:10,takt:92,an:.75}),
+  P('frankfurt','Gewitter über dem Main','Eine Zelle steht im Anflug.',{n:11,takt:90,an:.7,wetter:'gewitter'}),
+  P('dubai','Mitternachtswelle','Großraumjets auf eine Landebahn, und nicht jede Rücklesung stimmt.',{n:12,takt:86,an:.75,zeit:23.5,mix:1,schwer:.6,lesefehler:.1}),
+  P('newyork','Der härteste Anflug','Eine Landebahn, viel Verkehr, ein Notfall.',{n:14,takt:80,an:.7,mix:1,lesefehler:.07,notfall:1}));
+KARRIERE.center.stufen.push(
+  P('dresden','Ruhige Grenze','Wenige Überflüge und die ersten Sinkflüge.',{n:6,takt:78,zu:.3,hilfe:1}),
+  P('leipzig','Frachter in der Nacht','Schwere Frachter sinken durch den Reiseverkehr.',{n:8,takt:68,zu:.45,zeit:23}),
+  P('berlin','Hauptstadtsektor','Anflüge, Abflüge und Überflüge zugleich.',{n:10,takt:60,zu:.35,ab:.25}),
+  P('muenchen','Nord und Süd','Die Strecken über die Alpen kreuzen sich hier.',{n:12,takt:55,zu:.3,ab:.2}),
+  P('tokio','Pazifikrouten','Lange Strecken, volle Flugflächen.',{n:13,takt:52,zu:.3,ab:.25}),
+  P('dubai','Zwischen den Kontinenten','Alle fliegen in ähnlichen Höhen.',{n:14,takt:50,zu:.25,ab:.25,zeit:23.5}),
+  P('losangeles','Küstenverkehr','Viele Abflüge steigen durch den Sektor.',{n:15,takt:48,zu:.25,ab:.35}),
+  P('paris','Herz Europas','Nicht jede Rücklesung stimmt.',{n:16,takt:46,zu:.3,ab:.2,lesefehler:.1}),
+  P('frankfurt','Gewitterfront am Main','Die Front lässt nur schmale Wege.',{n:16,takt:47,zu:.3,ab:.2,wetter:'gewitter'}),
+  P('london','Tor zum Atlantik','Der Verkehr aus Übersee trifft auf den Kontinent.',{n:19,takt:42,zu:.3,ab:.25,lesefehler:.06}),
+  P('newyork','Der volle Himmel','Vierundzwanzig Flüge und ein Notsinkflug.',{n:24,takt:37,zu:.3,ab:.25,lesefehler:.07,notfall:1}));
+export const RANG=[[0,'Trainee'],[4,'Assistent'],[10,'Lotse'],[18,'Lotse mit Berechtigung'],[28,'Senior-Lotse'],[40,'Schichtleiter'],[54,'Wachleiter'],[68,'Chef der Flugsicherung'],[90,'Internationaler Lotse'],[115,'Weltklasse-Lotse'],[140,'Legende am Funk'],[165,'Herr der Lüfte']];
 
 platzSetzen(null);
