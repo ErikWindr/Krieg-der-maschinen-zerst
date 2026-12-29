@@ -1,0 +1,161 @@
+// Spielregeln und Physik, ohne Bild und Ton. Läuft nur beim Gastgeber; alle anderen bekommen Stand und Ereignisse geschickt
+import {B,H,WASSER,zufall,bauen,kreis,fuellen,ZAUN} from './welt.js';
+import {WAFFEN,WNR,BESCHLUESSE,ZWERGNAMEN,VORSITZ,LETZTE,AUTSCH,JUBEL,PECH,BELEHRUNG} from './daten.js';
+export const TAKT=60,G0=.2;const R=8,HOCH=10;
+const kl=(v,a,b)=>v<a?a:v>b?b:v,zahl=(v,e=0)=>typeof v==='number'&&Number.isFinite(v)?v:e;
+const PUNKTE=[];for(let y=-R;y<=R;y+=2.6)for(let x=-R;x<=R;x+=2.6)if(x*x+y*y<=R*R+1)PUNKTE.push([x,y]);
+// Flugverhalten je Geschoss: g Schwerkraft, w Wind, e Abprall (0 = platzt bei Berührung), r Radius
+export const FLUG={kartoffel:{g:1,w:1,e:0,r:5},gurke:{g:1,w:0,e:.52,r:6,zeit:180},salat:{g:1,w:.7,e:0,r:8},klecks:{g:1,w:0,e:0,r:4},rakete:{g:0,w:0,e:0,r:5,schub:.16,zeit:260},bienen:{g:1,w:.4,e:0,r:8},flamingo:{g:.12,w:0,e:0,r:9,zeit:420},kuerbis:{g:1.15,w:0,e:.34,r:14,roll:1,zeit:420},wuerstchen:{g:.7,w:.6,e:0,r:5}};
+const KNALL={kartoffel:[40,46],gurke:[46,50],salat:[26,20],klecks:[20,15],rakete:[42,42],wuerstchen:[28,24],kuerbis:[78,72],dackel:[48,50]};
+export class Spiel{
+  constructor(o){this.o=o;const z=this.z=zufall(o.seed^0x5bd1e995);const w=bauen(o.seed,o.form);this.m=w.m;this.log=[];this.ev=[];this.t=0;this.nr=1;this.wasser=WASSER;this.wind=0;this.beschluss='';this.phase='vor';this.uhr=TAKT*3;this.runde=1;this.zuegeSeitWahl=0;this.dran=-1;this.akt=-1;this.dinge=[];this.stimmen=null;this.wahl=null;this.sieger=null;this.ein={l:0,r:0};this.waffe=0;this.winkel=-.5;this.schuss=false;
+    const namen=ZWERGNAMEN.slice();for(let i=namen.length-1;i>0;i--){const j=z()*(i+1)|0;[namen[i],namen[j]]=[namen[j],namen[i]]}
+    this.teams=o.teams.map((t,i)=>({i,mun:WAFFEN.map(w=>w.m),letzter:-1,st:{schaden:0,eigen:0,harke:0,nass:0,weit:0,kills:0,kisten:0,wort:0,strafe:0,daneben:0}}));
+    this.zwerge=[];const plaetze=[];for(let k=0;k<o.zwerge;k++)for(let i=0;i<o.teams.length;i++){const [x,y]=this.platz(plaetze,75);plaetze.push(x);this.zwerge.push({id:this.zwerge.length,te:i,n:namen[this.zwerge.length%namen.length],x,y,vx:0,vy:0,b:true,d:x<B/2?1:-1,hp:o.hp,tot:false,stun:0,sx:x,fest:0})}
+    this.reihe=this.teams.map(t=>t.i);for(let i=this.reihe.length-1;i>0;i--){const j=z()*(i+1)|0;[this.reihe[i],this.reihe[j]]=[this.reihe[j],this.reihe[i]]}
+    for(let i=0;i<5;i++){const[x,y]=this.platz(plaetze,45);this.ding('harke',x,y,{scharf:1,n:3})}
+    this.ansage(this.wort(VORSITZ.start))}
+  wort(l){return l[this.z()*l.length|0]}ereignis(...e){this.ev.push(e)}ansage(t){this.ereignis('ansage',t)}sagt(g,t){this.ereignis('sagt',g.id,t)}
+  // ---------- Gelände ----------
+  voll(x,y){x|=0;y|=0;return x>=0&&x<B&&y>=0&&y<H?this.m[y*B+x]:0}
+  graben(x,y,r){x=Math.round(x);y=Math.round(y);r=Math.round(r);kreis(this.m,x,y,r);this.log.push(['k',x,y,r]);this.ereignis('grab',x,y,r)}
+  oben(x){x=kl(x|0,0,B-1);for(let y=0;y<H;y++)if(this.m[y*B+x])return y;return H}
+  platz(l,ab){let bx=B/2,by=this.oben(B/2);for(let v=0;v<400;v++){const x=190+this.z()*(B-380)|0,y=this.oben(x);if(y>this.wasser-40||y<120)continue;if(v<300&&l.some(q=>Math.abs(q-x)<ab*(v<150?1:.5)))continue;bx=x;by=y;if(Math.abs(this.oben(x-6)-y)<14&&Math.abs(this.oben(x+6)-y)<14)break}return[bx,by]}
+  koll(x,y){let nx=0,ny=0,n=0;for(const[a,b]of PUNKTE)if(this.voll(x+a,y+b)){nx-=a;ny-=b;n++}if(!n)return null;const l=Math.hypot(nx,ny);return l<.5?{x:0,y:-1,n}:{x:nx/l,y:ny/l,n}}
+  frei(x,y){return x>10&&x<B-10&&y>20&&y<this.wasser-6&&!this.koll(x,y-HOCH)&&!this.voll(x,y-24)&&!this.voll(x,y-34)}
+  // ---------- Zwerge ----------
+  get grav(){return G0*(this.beschluss==='helium'?.45:1)}get windw(){return this.wind*(this.beschluss==='sturm'?3:1)}
+  // Ein Schritt auf dem Boden: [x,y] = neue Stelle, null = Wand, 'fall' = Kante
+  schrittlauf(x,y,d,v=1.5,hoch=10){const nx=x+d*v;if(this.voll(nx,y-1)){let k=1;while(k<=hoch&&this.voll(nx,y-1-k))k++;if(k>hoch)return null;y-=k}else{let k=0;while(k<=9&&!this.voll(nx,y+k))k++;if(k>9)return'fall';y+=k}if(this.voll(nx,y-9)||this.voll(nx,y-19))return null;return[nx,y]}
+  boden(g){for(const a of[0,-4,4])if(this.voll(g.x+a,g.y)||this.voll(g.x+a,g.y+1))return true;return false}
+  stoss(g,vx,vy){const k=this.beschluss==='bohner'?1.75:1;g.b=false;g.sx=g.x;g.vx=kl(g.vx+vx*k,-19,19);g.vy=kl(g.vy+vy*k,-17,17);g.fest=0;g.rutsch=1}
+  bewege(g){if(g.tot)return;
+    if(g.b){if(!this.boden(g)){g.b=false;g.sx=g.x}else return}
+    g.vy=Math.min(17,g.vy+this.grav);const v=Math.hypot(g.vx,g.vy),n=Math.max(1,Math.ceil(v/3.5)),ax=g.x,ay=g.y;
+    for(let i=0;i<n;i++){const x=g.x+g.vx/n,y=g.y+g.vy/n,c=this.koll(x,y-HOCH);if(!c){g.x=x;g.y=y;continue}
+      const vn=g.vx*c.x+g.vy*c.y;if(vn>=0){g.x=x;g.y=y;continue}
+      const auf=-vn;g.vx-=1.32*vn*c.x;g.vy-=1.32*vn*c.y;const tx=-c.y,ty=c.x,vt=g.vx*tx+g.vy*ty;g.vx-=vt*.22*tx;g.vy-=vt*.22*ty;
+      if(auf>9.6){this.schaden(g,Math.min(30,Math.round((auf-9.6)*6)+3),-1,'sturz');this.ereignis('plumps',g.x|0,g.y|0,1)}else if(auf>3.5)this.ereignis('plumps',g.x|0,g.y|0,0);
+      if(c.y<-.3&&Math.hypot(g.vx,g.vy)<1.9)this.lande(g);else{g.x+=c.x*.8;g.y+=c.y*.8}break}
+    if(!g.b){if(Math.abs(g.x-ax)+Math.abs(g.y-ay)<.35){if(++g.fest>40){g.fest=0;if(!this.lande(g)){this.graben(g.x,g.y-HOCH,13);g.vy=-1}}}else g.fest=0}
+    if(g.y>this.wasser+16||g.x<-60||g.x>B+60||g.y>H+40)this.ertrinkt(g)}
+  lande(g){for(const a of[0,-3,3,-6,6])for(let k=-9;k<=9;k++){const y=Math.round(g.y)+k;if(this.voll(g.x+a,y)&&!this.voll(g.x+a,y-1)&&!this.voll(g.x+a,y-8)){g.x+=a;g.y=y;g.b=true;g.vx=g.vy=0;g.fest=0;const w=Math.abs(g.x-g.sx);if(g.rutsch){const s=this.teams[g.te].st;s.weit=Math.max(s.weit,w)}g.rutsch=0;return true}}return false}
+  ertrinkt(g){g.tot=true;g.hp=0;g.b=true;const s=this.teams[g.te].st;s.nass++;s.weit=Math.max(s.weit,g.rutsch?Math.abs(g.x-g.sx):0);if(g.von>=0&&g.von!==g.te)this.teams[g.von].st.kills++;this.ereignis('nass',g.id,g.x|0);this.ansage(this.wort(VORSITZ.wasser));if(g.id===this.akt&&this.phase==='zug')this.zugEnde()}
+  schaden(g,d,von,art){if(g.tot||d<=0)return;d=Math.round(d*(this.beschluss==='pulle'&&art!=='strafe'?1.5:1));if(!d)return;g.hp-=d;if(von>=0){const s=this.teams[von].st;if(von===g.te)s.eigen+=d;else s.schaden+=d;g.von=von;this.bilanz&&(von===g.te?this.bilanz.eigen+=d:this.bilanz.gut+=d)}this.ereignis('au',g.id,d,art);if(g.hp>0&&this.z()<.4&&art!=='strafe')this.sagt(g,this.wort(AUTSCH));if(g.id===this.akt&&this.phase==='zug'&&art!=='harke'&&art!=='strafe')this.zugEnde()}
+  heil(g,d){if(g.tot)return;g.hp=Math.min(200,g.hp+d);this.ereignis('heil',g.id,d)}
+  knall(x,y,r,d,von,art){this.ereignis('knall',x|0,y|0,r,art);this.graben(x,y,r);const W=r+34;for(const g of this.zwerge){if(g.tot)continue;const dx=g.x-x,dy=g.y-14-y,e=Math.hypot(dx,dy);if(e>=W)continue;const f=kl(1.25*(1-e/W)+.05,.08,1),l=Math.hypot(dx,dy-14)||1,s=(3.4+r*.105)*(.45+.55*f);this.stoss(g,dx/l*s,(dy-14)/l*s-1);this.schaden(g,d*f,von,art)}
+    for(const o of this.dinge){if(o.weg)continue;const e=Math.hypot(o.x-x,o.y-8-y);if((o.t==='kiste'||o.t==='harke')&&e<r+14){o.weg=1;this.ereignis('kaputt',o.t,o.x|0,o.y|0)}}}
+  // ---------- Geschosse und Gegenstände ----------
+  ding(t,x,y,o={}){const d={id:this.nr++,t,x,y,vx:0,vy:0,w:0,z:0,von:-1,...o};this.dinge.push(d);return d}
+  // Bewegung ohne Nebenwirkung, damit die Bots damit rechnen können: true = berührt etwas
+  flug(o,f){if(f.schub){const l=Math.hypot(o.vx,o.vy)||1;if(l<15){o.vx+=o.vx/l*f.schub;o.vy+=o.vy/l*f.schub}}if(o.t==='flamingo')o.vx-=o.ri*.17;o.vy+=this.grav*f.g;o.vx+=this.windw*.034*f.w;const v=Math.hypot(o.vx,o.vy),n=Math.max(1,Math.ceil(v/3));for(let i=0;i<n;i++){const x=o.x+o.vx/n,y=o.y+o.vy/n;if(f.e){const c=this.koll(x,y);if(c){const vn=o.vx*c.x+o.vy*c.y;if(vn<0){o.vx-=(1+f.e)*vn*c.x;o.vy-=(1+f.e)*vn*c.y;if(!f.roll){o.vx*=.86;o.vy*=.86}else{o.vx*=.996}if(-vn>2)o.prall=(o.prall||0)+1}o.x+=c.x*.7;o.y+=c.y*.7;return false}}else if(this.voll(x,y)){o.x=x;o.y=y;return true}o.x=x;o.y=y}return false}
+  trifft(o,r){for(const g of this.zwerge)if(!g.tot&&!(g.id===o.wer&&o.z<16)&&Math.hypot(g.x-o.x,g.y-16-o.y)<r+14)return g;return null}
+  takt1(o){o.z++;const f=FLUG[o.t];
+    if(o.y>this.wasser+4&&!['schwarm','zeppelin'].includes(o.t)||o.x<-300||o.x>B+300||o.y<-2500){if(o.y>this.wasser)this.ereignis('blub',o.x|0);o.weg=1;return}
+    if(f){const p0=o.prall||0,b=this.flug(o,f);if((o.prall||0)>p0)this.ereignis('hopp',o.t,o.x|0,o.y|0);if(o.t==='flamingo'){o.w+=.42*o.ri;const s=this.zwerge[o.wer];if(o.z>45&&s&&!s.tot&&Math.hypot(s.x-o.x,s.y-16-o.y)<30){o.weg=1;this.teams[o.von].mun[WNR.flamingo]++;this.ereignis('fang',s.id);this.sagt(s,'Gefangen!');this.munition(o.von);return}}else if(f.roll)o.w+=o.vx/f.r;else if(o.t==='gurke'||o.t==='salat')o.w+=o.vx*.05;else o.w=Math.atan2(o.vy,o.vx);
+      if(b)return this.platzt(o);
+      if(o.t==='flamingo'){for(const g of this.zwerge)if(!g.tot&&g.id!==o.wer&&!o.hat.includes(g.id)&&Math.hypot(g.x-o.x,g.y-16-o.y)<24){o.hat.push(g.id);this.ereignis('quak',o.x|0,o.y|0);this.stoss(g,kl(o.vx*.6,-7,7),-4.2);this.schaden(g,28,o.von,o.t)}}
+      else{const g=!(o.t==='gurke')&&this.trifft(o,f.r);if(g)return this.platzt(o)}
+      if(f.zeit&&o.z>=f.zeit||f.roll&&o.z>50&&Math.abs(o.vx)+Math.abs(o.vy)<.5)this.platzt(o);return}
+    switch(o.t){
+      case'dackel':{o.lauf=1;if(o.vy!==0||!this.voll(o.x,o.y)&&!this.voll(o.x,o.y+1)){o.vy=Math.min(12,o.vy+this.grav);const n=Math.ceil((Math.abs(o.vx)+Math.abs(o.vy))/3)||1;for(let i=0;i<n;i++){const x=o.x+o.vx/n,y=o.y+o.vy/n;if(this.voll(x,y-1)){if(o.vy>0){let k=0;while(k<8&&this.voll(o.x,y-1-k))k++;o.y=Math.round(y)-k;o.vy=0;o.lauf=0}else o.vy=.1;break}o.x=x;o.y=y}}
+        else{const s=this.schrittlauf(o.x,o.y,o.ri,2.7,13);if(s==='fall'){o.vx=o.ri*2.7;o.vy=.01}else if(!s){o.vx=o.ri*2.2;o.vy=-5.2;if(++o.stau>3){o.ri=-o.ri;o.stau=0}}else{o.stau=0;[o.x,o.y]=s}}
+        if(o.z%50===1)this.ereignis('wuff',o.x|0);const g=o.z>14&&this.zwerge.find(g=>!g.tot&&!(g.id===o.wer&&o.z<50)&&Math.abs(g.x-o.x)<17&&Math.abs(g.y-o.y)<26);if(g||o.z>300)this.platzt(o);break}
+      case'maeher':{if(o.z%5===0){this.graben(o.x+o.ri*9,o.y-12,15);this.ereignis('ratter',o.x|0,o.y|0)}o.x+=o.ri*2.3;if(!this.voll(o.x,o.y+1)&&!this.voll(o.x-o.ri*8,o.y+1)){o.vy=Math.min(9,o.vy+this.grav);o.y+=o.vy}else{o.vy=0}
+        for(const g of this.zwerge)if(!g.tot&&!o.hat.includes(g.id)&&!(g.id===o.wer&&o.z<40)&&Math.abs(g.x-o.x-o.ri*6)<22&&Math.abs(g.y-o.y)<30){o.hat.push(g.id);this.stoss(g,o.ri*3.4,-6);this.schaden(g,30,o.von,o.t)}if(o.z>230){o.weg=1;this.knall(o.x,o.y-8,26,14,o.von,'maeher')}break}
+      case'schwarm':{let z=null,n=1e9;for(const g of this.zwerge){if(g.tot)continue;const e=Math.hypot(g.x-o.x,g.y-18-o.y)+(g.id===o.satt?70:0);if(e<n){n=e;z=g}}if(z){const dx=z.x-o.x,dy=z.y-22-o.y,l=Math.hypot(dx,dy)||1;o.vx+=dx/l*.2;o.vy+=dy/l*.2;const v=Math.hypot(o.vx,o.vy);if(v>2.9){o.vx*=2.9/v;o.vy*=2.9/v}if(l<24&&o.z%16===0){this.stoss(z,(this.z()-.5)*3,-2.6);this.schaden(z,4,o.von,'bienen');if(++o.sti%4===0)o.satt=z.id}}o.x+=o.vx;o.y+=o.vy+Math.sin(o.z*.3)*.8;if(o.z>270||o.sti>=11)o.weg=1;break}
+      case'zeppelin':{o.x+=o.ri*7;if(o.los<6&&(o.x-(o.zx-90*o.ri+o.los*36*o.ri))*o.ri>0){this.ding('wuerstchen',o.x,o.y+30,{vx:o.ri*1.1,vy:2,von:o.von,wer:-1});o.los++;this.ereignis('zisch',o.x|0)}if(o.x<-250||o.x>B+250||o.z>900)o.weg=1;break}
+      case'dixi':{o.vy=Math.min(15,o.vy+.32);const n=Math.ceil(Math.abs(o.vy)/4)||1;for(let i=0;i<n;i++){o.y+=o.vy/n;if(o.vy>0&&(this.voll(o.x-14,o.y)||this.voll(o.x+14,o.y)||this.voll(o.x,o.y)||this.zwerge.some(g=>!g.tot&&Math.abs(g.x-o.x)<26&&Math.abs(g.y-o.y)<14))){this.knall(o.x,o.y-4,48,38,o.von,'dixi');if(++o.n>=3){o.weg=1;this.ereignis('klo',o.x|0,o.y|0)}else o.vy=-7;break}}break}
+      case'buch':{o.vy=Math.min(13,o.vy+.4);const g=this.zwerge[o.ziel];if(g&&!g.tot)o.x+=(g.x-o.x)*.3;o.y+=o.vy;if(!g||g.tot){if(this.voll(o.x,o.y))o.weg=1}else if(o.y>g.y-44){o.weg=1;g.stun=1;this.ereignis('klatsch',g.id);this.schaden(g,15,o.von,'paragraf');this.sagt(g,this.wort(BELEHRUNG))}break}
+      case'kiste':{if(!this.voll(o.x,o.y+1)&&!this.voll(o.x-9,o.y+1)&&!this.voll(o.x+9,o.y+1)){o.y+=o.lag?3.5:1.7;o.am=0}else{if(!o.am)this.ereignis('plumps',o.x|0,o.y|0,0);o.am=1;o.lag=1}
+        const g=this.zwerge.find(g=>!g.tot&&g.hp>0&&Math.abs(g.x-o.x)<21&&Math.abs(g.y-o.y)<30);if(g){o.weg=1;this.teams[g.te].st.kisten++;if(o.was<0){this.ereignis('auf',g.id,-1);this.heil(g,30)}else{this.teams[g.te].mun[o.was]+=1;this.ereignis('auf',g.id,o.was);this.munition(g.te)}}break}
+      case'harke':{if(!this.voll(o.x,o.y)&&!this.voll(o.x,o.y+1)){o.y+=3;break}const nah=this.zwerge.find(g=>!g.tot&&Math.abs(g.x-o.x)<(o.scharf?11:26)&&Math.abs(g.y-o.y)<15);if(!o.scharf){if(!nah)o.scharf=1}else if(nah){o.scharf=0;o.zu=this.t;this.teams[nah.te].st.harke++;this.ereignis('harke',o.id,nah.id);this.stoss(nah,-nah.d*3.1,-4.6);this.schaden(nah,9,-1,'harke');if(this.z()<.6)this.ansage(this.wort(VORSITZ.harke));if(--o.n<=0){o.weg=1;this.ereignis('kaputt','harke',o.x|0,o.y|0)}}break}}}
+  platzt(o){if(o.weg)return;o.weg=1;const x=o.x,y=o.t==='dackel'?o.y-8:o.y;if(o.t==='flamingo'){this.graben(x,y,11);this.ereignis('quak',x|0,y|0);return}
+    if(o.t==='bienen'){this.ereignis('korb',x|0,y|0);this.graben(x,y,12);this.ding('schwarm',x,y-14,{von:o.von,sti:0,vy:-2});return}
+    const[k,d]=KNALL[o.t];this.knall(x,y,k,d,o.von,o.t);if(o.t==='salat')for(let i=0;i<6;i++){const w=-Math.PI*(.12+.76*(i+this.z()*.6)/6);this.ding('klecks',x,y-10,{vx:Math.cos(w)*(3+this.z()*2),vy:Math.sin(w)*(5+this.z()*2),von:o.von,wer:-1,z:10})}}
+  munition(t){this.ereignis('mun',t,this.teams[t].mun.slice())}
+  // ---------- Eingaben ----------
+  darf(t){return this.phase==='zug'&&this.akt>=0&&this.zwerge[this.akt].te===t&&!this.zwerge[this.akt].tot}
+  // Alles, was von außen kommt, wird hier geprüft. a = [Art, ...Werte]
+  aktion(t,a){if(!Array.isArray(a)||!this.teams[t])return false;const g=this.zwerge[this.akt];
+    if(a[0]==='wahl'){if(this.phase!=='wahl'||!Number.isInteger(a[1])||a[1]<0||a[1]>=this.wahl.length)return false;this.stimmen[t]=a[1];this.ereignis('stimmen',this.stimmen.slice());return true}
+    if(a[0]==='zuend'){const o=this.dinge.find(o=>(o.t==='dackel')&&o.von===t&&!o.weg&&o.wer===this.akt);if(!o||o.z<8)return false;this.platzt(o);return true}
+    if(!g||g.te!==t||g.tot||this.phase!=='zug'&&this.phase!=='nach')return false;
+    switch(a[0]){
+      case'lauf':this.ein.l=a[1]?1:0;this.ein.r=a[2]?1:0;return true;
+      case'ziel':this.winkel=kl(zahl(a[1]),-7,7);if(g.b&&!this.ein.l&&!this.ein.r&&this.phase==='zug')g.d=Math.cos(this.winkel)<0?-1:1;return true;
+      case'waffe':if(this.phase!=='zug'||!WAFFEN[a[1]]||!this.teams[t].mun[a[1]])return false;this.waffe=a[1];return true;
+      case'sprung':if(!g.b)return false;g.b=false;g.sx=g.x;g.rutsch=0;if(a[1]){g.vx=-g.d*1.1;g.vy=-6.6}else{g.vx=g.d*2.7;g.vy=-4.9}g.y-=1;this.ereignis('hops',g.id,a[1]?1:0);return true;
+      case'pass':if(this.phase!=='zug')return false;this.ereignis('pass',g.id);this.zugEnde();return true;
+      case'schuss':return this.phase==='zug'&&this.feuer(t,g,a)}
+    return false}
+  feuer(t,g,[,nr,winkel,kraft,x,y]){const w=WAFFEN[nr],T=this.teams[t];if(!w||!T.mun[nr]||g.hp<=0)return false;winkel=kl(zahl(winkel,this.winkel),-7,7);kraft=kl(zahl(kraft,.5),.06,1);x=zahl(x,g.x);y=zahl(y,g.y);const c=Math.cos(winkel),s=Math.sin(winkel),ri=c<0?-1:1;
+    let ziel=null;if(w.id==='paragraf'){let n=90;for(const q of this.zwerge){if(q.tot||q.te===t)continue;const e=Math.hypot(q.x-x,q.y-18-y);if(e<n){n=e;ziel=q}}if(!ziel)return false}
+    if(w.id==='taxi'){x=Math.round(x);y=Math.round(y);if(!this.frei(x,y))return false;let k=0;while(k<400&&!this.voll(x,y+k)&&y+k<this.wasser)k++;if(y+k>=this.wasser)return false}
+    if(w.id==='zaun'){x=Math.round(kl(x,60,B-60));y=Math.round(kl(y,80,H-60));if(Math.hypot(x-g.x,y-g.y)>330||y>this.wasser-10||this.zwerge.some(q=>!q.tot&&Math.abs(q.x-x)<62&&q.y>y-56&&q.y-34<y+4))return false}
+    if((w.id==='wurst'||w.id==='dixi')&&(x<20||x>B-20))return false;
+    if(T.mun[nr]>0){T.mun[nr]--;this.munition(t)}this.waffe=nr;this.winkel=winkel;if(w.art!=='selbst'&&w.art!=='ziel')g.d=ri;
+    this.ereignis('schuss',g.id,nr,+winkel.toFixed(3));
+    if(w.laut&&this.beschluss==='ruhe'){T.st.strafe+=10;this.schaden(g,Math.min(10,Math.max(0,g.hp-1)),-1,'strafe');this.ansage('Ruhestörung! Zehn Punkte Strafe.')}
+    const mx=g.x+c*20,my=g.y-17+s*20,v=2.5+kraft*14.5;this.bilanz={gut:0,eigen:0,zaehlt:w.laut||w.art==='wurf'||w.art==='nah'};
+    switch(w.id){
+      case'kartoffel':case'gurke':case'salat':case'rakete':case'bienen':case'flamingo':case'kuerbis':{let px=mx,py=my;if(this.voll(px,py)||w.id==='kuerbis'||w.id==='gurke'){px=g.x;py=g.y-18}if(w.id==='kuerbis')py=g.y-20;const f=w.id==='kuerbis'?.72:w.id==='flamingo'?.85:w.id==='rakete'?.5:1;this.ding(w.id,px,py,{vx:c*v*f,vy:s*v*f,von:t,wer:g.id,ri,hat:[]});break}
+      case'pfanne':{let n=0;for(const q of this.zwerge){if(q.tot||q===g)continue;const dx=q.x-g.x,dy=q.y-g.y,e=Math.hypot(dx,dy);if(e<52&&(dx*c+dy*s>-10)){n++;this.stoss(q,c*9.5+ri*1.5,Math.min(-3.6,s*9.5-3.6));this.schaden(q,30,t,'pfanne')}}this.ereignis('bong',g.x+ri*24|0,g.y-18|0,n);break}
+      case'laub':{for(const q of this.zwerge){if(q.tot||q===g)continue;const dx=q.x-g.x,dy=q.y-g.y,e=Math.hypot(dx,dy)||1;if(e<240&&(dx*c+dy*s)/e>.72){const k=1-e/300;this.stoss(q,c*13.5*k,s*13.5*k-3.4);q.von=t;this.bilanz.gut++}}for(const o of this.dinge)if((o.t==='kiste'||o.t==='harke')&&!o.weg){const dx=o.x-g.x,dy=o.y-g.y,e=Math.hypot(dx,dy)||1;if(e<200&&(dx*c+dy*s)/e>.7){o.x=kl(o.x+c*60,30,B-30);o.y=Math.min(o.y,this.oben(o.x));o.scharf=1}}break}
+      case'dackel':this.ding('dackel',g.x,g.y,{ri,von:t,wer:g.id,stau:0});break;
+      case'maeher':this.ding('maeher',g.x+ri*4,g.y,{ri,von:t,wer:g.id,hat:[]});break;
+      case'wurst':{const r=this.z()<.5?-1:1;this.ding('zeppelin',r>0?Math.max(-200,x-1100):Math.min(B+200,x+1100),Math.max(-60,this.oben(x)-560),{ri:r,zx:x,los:0,von:t});break}
+      case'dixi':this.ding('dixi',x,Math.min(-60,this.oben(x)-700),{vy:3,von:t,n:0});this.ereignis('pfeif',x|0);break;
+      case'paragraf':this.ding('buch',ziel.x,ziel.y-620,{ziel:ziel.id,von:t});break;
+      case'kuchen':this.heil(g,40);this.sagt(g,'Mmmh, mit Buttercreme!');break;
+      case'taxi':this.ereignis('taxi',g.id,g.x|0,g.y|0,x,y);g.x=x;g.y=y;g.b=false;g.vx=0;g.vy=.1;g.sx=x;g.rutsch=0;break;
+      case'zaun':fuellen(this.m,ZAUN.f,x,y,2);this.log.push(['z',x,y]);this.ereignis('zaun',x,y);break;
+      case'harke':this.ding('harke',g.x,g.y,{scharf:0,n:3});break}
+    if(!w.frei&&this.phase==='zug'){this.phase='nach';this.uhr=TAKT*3.5;this.schuss=true}return true}
+  // ---------- Ablauf ----------
+  zugEnde(){if(this.phase==='zug'||this.phase==='nach'){this.phase='ruhe';this.uhr=TAKT*14;this.ein.l=this.ein.r=0;this.still=0}}
+  lebt(t){return this.zwerge.some(g=>g.te===t&&!g.tot)}
+  ruhig(){return this.zwerge.every(g=>g.tot||g.b)&&this.dinge.every(o=>o.weg||o.t==='harke'||o.t==='kiste'&&o.am)}
+  naechster(){if(this.pruefeEnde())return;const n=this.reihe.length;
+    for(let v=0;v<n*2+2;v++){this.dran++;if(this.dran>=n){this.dran=0;if(this.neueRunde())return}
+      const t=this.reihe[this.dran];if(!this.lebt(t))continue;const l=this.zwerge.filter(g=>g.te===t),T=this.teams[t];let g=null;for(let k=1;k<=l.length;k++){const q=l[(T.letzter+k)%l.length];if(q.tot)continue;if(q.stun){q.stun=0;this.ereignis('liest',q.id);this.sagt(q,this.wort(BELEHRUNG));T.letzter=l.indexOf(q);continue}g=q;break}
+      if(!g){this.ansage(this.o.teams[t].name+' liest noch die Kleingartenverordnung und setzt aus.');continue}
+      T.letzter=l.indexOf(g);this.akt=g.id;this.zuegeSeitWahl++;this.wind=Math.round((this.z()*2-1)*10)/10;this.waffe=0;this.winkel=g.d>0?-.5:Math.PI+.5;this.ein.l=this.ein.r=0;this.schuss=false;this.bilanz=null;this.gemahnt=false;this.phase='vor';this.uhr=TAKT*1.9;this.ereignis('zug',g.id,this.wind);return}
+    this.phase='vor';this.uhr=30;this.akt=-1}
+  neueRunde(){this.runde++;if(this.o.flut&&this.runde>this.o.flut){this.steige(34);if(this.runde===this.o.flut+1||this.z()<.4)this.ansage(this.wort(VORSITZ.flut))}
+    if(this.z()<.75)this.kiste();if(this.o.wahl&&this.zuegeSeitWahl>=Math.min(4,this.teams.length+1)){this.zuegeSeitWahl=0;const l=BESCHLUESSE.map((b,i)=>i).filter(i=>BESCHLUESSE[i].id!==this.beschluss);for(let i=0;i<3;i++){const j=i+(this.z()*(l.length-i)|0);[l[i],l[j]]=[l[j],l[i]]}this.wahl=l.slice(0,3);this.stimmen=this.teams.map(()=>-1);this.phase='wahl';this.uhr=TAKT*13;this.akt=-1;this.dran=-1;this.ereignis('wahl',this.wahl);return true}return false}
+  steige(d){this.wasser=Math.max(420,this.wasser-d);this.ereignis('steigt')}
+  kiste(x){const l=[0,1,2,3];x=x??(200+this.z()*(B-400)|0);if(this.oben(x)>this.wasser-20)x=this.platz([],0)[0];const v=[3,4,5,6,7,8,9,10,11,12,12,13,15,16,10,9];this.ding('kiste',x,Math.max(-200,this.oben(x)-650),{was:this.z()<.3?-1:v[this.z()*v.length|0]})}
+  beschliessen(){const n=this.wahl.map(()=>0);for(const s of this.stimmen)if(s>=0)n[s]++;const m=Math.max(...n),l=n.map((v,i)=>v===m?i:-1).filter(i=>i>=0),i=l[this.z()*l.length|0],b=BESCHLUESSE[this.wahl[i]];this.beschluss=b.id;this.ereignis('beschluss',this.wahl[i],n);this.ansage(b.s);const da=this.zwerge.filter(g=>!g.tot);
+    switch(b.id){case'kaffee':for(const g of da)this.heil(g,20);break;
+      case'umzug':{const p=da.map(g=>[g.x,g.y]),k=1+(this.z()*Math.max(1,da.length-1)|0);da.forEach((g,i)=>{const q=p[(i+k)%p.length];this.ereignis('taxi',g.id,g.x|0,g.y|0,q[0]|0,q[1]|0);[g.x,g.y]=q;g.sx=g.x});break}
+      case'harken':for(let i=0;i<8;i++){const[x,y]=this.platz(da.map(g=>g.x),30);this.ding('harke',x,y,{scharf:0,n:2})}break;
+      case'wasser':this.steige(60);break;case'paket':for(let i=0;i<5;i++)this.kiste(250+(B-500)*(i+this.z())/5|0);break;
+      case'maulwurf':for(let i=0;i<10;i++){const x=200+(B-400)*(i+this.z())/10|0,y=this.oben(x);if(y<this.wasser-30){this.graben(x,y+12,26+this.z()*18);this.ereignis('maulwurf',x,y|0)}}break;
+      case'soli':{const s=da.slice().sort((a,b)=>b.hp-a.hp),a=s[0],z=s[s.length-1];if(a&&z&&a!==z&&a.hp>z.hp){const d=Math.min(25,a.hp-1);a.hp-=d;this.ereignis('au',a.id,d,'soli');this.heil(z,d);this.sagt(a,'Mein schönes Geld!')}break}
+      case'parade':for(let i=0;i<6;i++){const ri=i%2?-1:1,x=ri>0?230+i*70:B-230-i*70;this.ding('dackel',x,this.oben(x)-4,{ri,stau:0,vy:.01,wer:-1})}break}
+    this.phase='beschluss';this.uhr=TAKT*3.4}
+  pruefeEnde(){const l=this.teams.filter(t=>this.lebt(t.i));if(l.length>1)return false;this.sieger=l.length?l[0].i:-1;this.phase='ende';this.uhr=0;this.akt=-1;this.ereignis('ende',this.sieger);this.ansage(this.wort(VORSITZ.ende));return true}
+  tick(){this.t++;if(this.phase==='ende')return;const g=this.zwerge[this.akt];
+    if((this.phase==='zug'||this.phase==='nach')&&g&&!g.tot&&g.b){const d=this.ein.r-this.ein.l;if(d){g.d=d;const s=this.schrittlauf(g.x,g.y,d);if(s==='fall'){g.b=false;g.vx=d*1.5;g.vy=0;g.x+=d*1.5;g.sx=g.x;g.rutsch=0;g.lauf=1}else if(s){[g.x,g.y]=s;g.lauf=1}else g.lauf=0}else g.lauf=0}
+    for(const q of this.zwerge)this.bewege(q);
+    for(let i=0;i<this.dinge.length;i++)if(!this.dinge[i].weg)this.takt1(this.dinge[i]);if(this.dinge.some(o=>o.weg))this.dinge=this.dinge.filter(o=>!o.weg);
+    // Steigendes Wasser holt auch, wer steht
+    for(const q of this.zwerge)if(!q.tot&&q.b&&q.y>this.wasser+14)this.ertrinkt(q);
+    this.uhr--;
+    switch(this.phase){
+      case'vor':if(this.uhr<=0){if(this.akt<0)this.naechster();else{this.phase='zug';this.uhr=this.o.zeit*TAKT;if(!g||g.tot)this.zugEnde()}}break;
+      case'zug':if(this.uhr===TAKT*9&&!this.gemahnt){this.gemahnt=true;if(this.z()<.35)this.ansage(this.wort(VORSITZ.warten))}if(this.uhr<=0||!g||g.tot)this.zugEnde();break;
+      case'nach':if(this.uhr<=0||!g||g.tot)this.zugEnde();break;
+      case'ruhe':case'beschluss':if(this.phase==='beschluss'&&this.uhr>0)break;if(this.phase==='beschluss'){this.phase='ruhe';this.uhr=TAKT*14;this.still=0}
+        if(this.uhr<=0){for(const o of this.dinge)if(o.t!=='harke'&&o.t!=='kiste')o.weg=1;for(const q of this.zwerge)if(!q.tot&&!q.b&&!this.lande(q)){q.vx=0}if(this.uhr<-TAKT*6)for(const q of this.zwerge)if(!q.tot&&!q.b){q.b=true;q.vx=q.vy=0}}
+        this.still=this.ruhig()?this.still+1:0;if(this.still<26)break;
+        {const b=this.bilanz;if(b){this.bilanz=null;const w=this.zwerge[this.akt];if(b.zaehlt&&w){const s=this.teams[w.te].st;if(b.eigen>14&&b.eigen>b.gut)this.ansage(this.wort(VORSITZ.selbst));else if(b.gut>44)this.ansage(this.wort(VORSITZ.stark));else if(!b.gut&&!b.eigen){s.daneben++;if(this.z()<.6)this.ansage(this.wort(VORSITZ.daneben))}if(!w.tot&&w.hp>0&&this.z()<.5)this.sagt(w,this.wort(b.gut>9?JUBEL:PECH))}}}
+        {const q=this.zwerge.find(q=>!q.tot&&q.hp<=0);if(q){if(!q.ade){q.ade=1;this.akt=q.id;this.sagt(q,this.wort(LETZTE));this.still=-60;break}q.tot=true;if(q.von>=0&&q.von!==q.te)this.teams[q.von].st.kills++;this.ereignis('tot',q.id,q.x|0,q.y|0);this.knall(q.x,q.y-8,22,9,-1,'scherben');if(this.z()<.5)this.ansage(this.wort(VORSITZ.tot));this.still=-24;this.uhr=Math.max(this.uhr,TAKT*8);break}}
+        this.naechster();break;
+      case'wahl':if(this.uhr<=0||this.stimmen.every((s,i)=>s>=0||this.ohneStimme?.(i))&&this.uhr<TAKT*12&&(this.uhr=Math.min(this.uhr,TAKT*1.2))<=0)this.beschliessen();break}}
+  // ---------- Übertragung ----------
+  // Kurzer Stand für jedes Bild: Zwerge [x,y,hp,Bits,Richtung], Dinge [id,Art,x,y,Winkel,Zusatz]
+  stand(){const g=this.zwerge[this.akt];return{t:this.t,p:this.phase,u:Math.max(0,Math.ceil(this.uhr/TAKT*10)/10),a:this.akt,wa:this.waffe,wi:+this.winkel.toFixed(2),ws:this.wasser,w:+this.windw.toFixed(2),be:this.beschluss,r:this.runde,g:this.zwerge.map(q=>[+q.x.toFixed(1),+q.y.toFixed(1),Math.max(0,q.hp),(q.b?1:0)|(q.tot?2:0)|(q.stun?4:0)|(q===g&&q.lauf&&q.b?8:0)|(q.ade?16:0),q.d]),o:this.dinge.map(o=>[o.id,o.t,+o.x.toFixed(1),+o.y.toFixed(1),+(o.w||0).toFixed(2),o.t==='kiste'?(o.am?1:0)+(o.was<0?2:0):o.t==='harke'?o.scharf:o.ri||0])}}
+  alles(){return{o:this.o,log:this.log,namen:this.zwerge.map(g=>[g.te,g.n]),mun:this.teams.map(t=>t.mun),reihe:this.reihe,wahl:this.phase==='wahl'?this.wahl:null,stimmen:this.stimmen,sieger:this.phase==='ende'?this.sieger:null,st:this.teams.map(t=>t.st),s:this.stand()}}
+  leeren(){const e=this.ev;this.ev=[];return e}}

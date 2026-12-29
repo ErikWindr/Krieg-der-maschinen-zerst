@@ -1,0 +1,88 @@
+// Krieg der Maschinen: Zerstörung als Windows-Programm: lokale Dateien, starke Grafikkarte, hohe Priorität
+const {app,BrowserWindow,protocol,ipcMain,shell,Menu,net}=require('electron');
+const lan=require('./lan.js'),welt=require('./welt.js'),runde=require('./runde.js');
+const path=require('path'),os=require('os'),{pathToFileURL}=require('url');
+const neu=require('./neu.js'),bib=require('./bib.js'),umzug=require('./umzug.js'),fs=require('fs');const KDM='krieg-der-maschinen';
+const S=app.commandLine;
+S.appendSwitch('force_high_performance_gpu');       // bei zwei Grafikchips die stärkere nehmen
+S.appendSwitch('ignore-gpu-blocklist');
+S.appendSwitch('enable-gpu-rasterization');
+S.appendSwitch('disable-gpu-watchdog');            // lange Übersetzungen im Treiber nicht als Absturz werten
+S.appendSwitch('disable-gpu-process-crash-limit');
+S.appendSwitch('disable-domain-blocking-for-3d-apis'); // nach einem Treiber-Neustart darf das Spiel weiterzeichnen
+S.appendSwitch('enable-zero-copy');
+S.appendSwitch('gpu-disk-cache-size-kb','524288');    // übersetzte Shader bleiben zwischen zwei Starts erhalten
+S.appendSwitch('gpu-program-cache-size-kb','524288');
+S.appendSwitch('disable-component-update');
+S.appendSwitch('disable-features','WebRtcHideLocalIpsWithMdns,LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights'); // sonst fragt der Browserkern vor jedem Beitritt im Heimnetz
+S.appendSwitch('disable-renderer-backgrounding');
+S.appendSwitch('autoplay-policy','no-user-gesture-required');
+S.appendSwitch('js-flags','--max-old-space-size=4096');
+if(process.argv.includes('--selbsttest')){S.appendSwitch('use-gl','angle');S.appendSwitch('use-angle','swiftshader');S.appendSwitch('enable-unsafe-swiftshader')}
+protocol.registerSchemesAsPrivileged([{scheme:'spiel',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true,codeCache:true}}]);
+if(!app.requestSingleInstanceLock())app.quit();app.on('second-instance',(e,argv)=>{const g=wunsch(argv);if(g&&!f&&!fenster.size&&!laeuft){starten(g);return}const w=f||[...fenster.values()][0]||start;if(w){if(w.isMinimized())w.restore();w.focus()}});
+let f,start,ende=false;const TEST=process.argv.includes('--selbsttest');
+// Verknüpfung auf ein einzelnes Spiel: --spiel=name
+const wunsch=l=>{const g=(l.find(a=>/^--spiel=[a-z0-9-]{2,30}$/.test(a))||'').slice(8);return g&&bib.ordner(g)?g:''};const kdmOrdner=()=>TEST?(process.argv.find(a=>a.startsWith('--ordner='))||'').slice(9):bib.ordner(KDM);
+let nBuch=0;const buch=t=>{if(nBuch++>200)return;try{require('fs').appendFileSync(path.join(app.getPath('userData'),'fehler.txt'),new Date().toISOString()+' '+String(t).slice(0,900)+'\n')}catch{}};
+ipcMain.on('fehler',(e,t)=>buch(t));app.on('child-process-gone',(e,d)=>buch('Prozess beendet: '+JSON.stringify(d)));
+app.whenReady().then(()=>{
+  try{os.setPriority(os.constants.priority.PRIORITY_ABOVE_NORMAL)}catch{}
+  // spiel://app liefert das Spiel, spiel://start den Launcher
+  const W={start:path.join(__dirname,'launcher')};
+  protocol.handle('spiel',r=>{const u=new URL(r.url);/* Bilder des Katalogs */if(u.hostname==='start'&&u.pathname.startsWith('/netz/')){return bib.bild(u.pathname.slice(6)).then(p=>p?net.fetch(pathToFileURL(p).toString()):new Response('',{status:404})).catch(()=>new Response('',{status:404}))}/* Krieg der Maschinen behält seine Adresse, daran hängen die Spielstände */const wurzel=u.hostname==='app'?kdmOrdner():W[u.hostname]||bib.ordner(u.hostname);if(!wurzel)return new Response('',{status:404});const p=path.normalize(path.join(wurzel,decodeURIComponent(u.pathname)));if(p!==wurzel&&!p.startsWith(wurzel+path.sep))return new Response('',{status:403});return net.fetch(pathToFileURL(p).toString())});
+  Menu.setApplicationMenu(null);if(TEST||process.argv.includes('--direkt'))spielen();else if(wunsch(process.argv))starten(wunsch(process.argv));else launcher()});
+// ---------- Launcher ----------
+function launcher(){start=new BrowserWindow({width:1240,height:800,minWidth:920,minHeight:620,title:'KWW GAMES',backgroundColor:'#101217',show:false,icon:path.join(__dirname,'launcher','kww.png'),webPreferences:{preload:path.join(__dirname,'launcher','bruecke.js'),contextIsolation:true,sandbox:true,nodeIntegration:false}});start.once('ready-to-show',()=>{start.show();global.STAND.gut();setTimeout(()=>umzug.putzen(),200);aktualisieren().then(paketeNeu).then(()=>umziehen(false))});start.on('closed',()=>{start=null});start.webContents.setWindowOpenHandler(()=>({action:'deny'}));start.webContents.on('will-navigate',e=>e.preventDefault());start.loadURL('spiel://start/index.html')}
+let lage={art:'pruefen'},laeuft=false;const melden=l=>{lage=l;if(start&&!start.isDestroyed())start.webContents.send('l-lage',l)};
+async function aktualisieren(){if(laeuft)return;laeuft=true;try{melden({art:'pruefen'});const e=await neu.pruefen();if(e.art!=='neu'){melden({art:e.art,version:e.version,adresse:e.art==='installer'});return}let t=0;melden({art:'laden',version:e.version,n:0,ges:0});await neu.laden(e,(n,ges)=>{if(Date.now()-t>90||n>=ges){t=Date.now();melden({art:'laden',version:e.version,n,ges})}});melden({art:'fertig',version:e.version});/* Das Spiel läuft noch nicht: gleich mit dem neuen Stand neu starten */if(!f)setTimeout(()=>{app.relaunch();app.exit(0)},1400)}catch(x){buch('Update: '+x.message);melden({art:/Unterschrift|Prüfsumme|zu groß|ungültig|Pfad/.test(x.message)?'faul':'offline',grund:String(x.message).slice(0,120)})}finally{laeuft=false}}
+// Installierte Spiele aus dem Shop auf den neuesten Stand bringen
+const spielMeldung=o=>{if(start&&!start.isDestroyed())start.webContents.send('l-spiel',o)};
+async function paket(id){let t=0;try{const v=await bib.installieren(id,(n,ges)=>{if(Date.now()-t>90||n>=ges){t=Date.now();spielMeldung({id,art:'laden',n,ges})}});spielMeldung({id,art:'fertig',version:v})}catch(x){buch('Spiel '+id+': '+x.message);spielMeldung({id,art:'fehler',grund:/Unterschrift|Prüfsumme|ungültig|veraltet|Pfad/.test(x.message)?'faul':'offline'})}}
+async function paketeNeu(){try{await bib.liste(true);const u=bib.uebernehmen();if(u)await paket(u);for(const s of(await bib.liste(true)).spiele)if(s.paket&&s.alt)await paket(s.id)}catch{}spielMeldung({art:'liste'})}
+// Einmalig: vom alten Programm „Krieg der Maschinen“ zu „KWW GAMES“ mit neuem Namen, Icon und Ordner. Auch für spätere neue Programmversionen
+async function umziehen(hand){if(process.platform!=='win32'&&!process.env.KWW_PROBE||laeuft||f||fenster.size||lage.art==='fertig')return;if(!hand&&!umzug.noetig())return;laeuft=true;let t=0;try{melden({art:'umzug',n:0,ges:0});const p=await umzug.laden((n,ges)=>{if(Date.now()-t>90||n>=ges){t=Date.now();melden({art:'umzug',n,ges})}});if(f||fenster.size){melden({art:'umzugoffen'});return}melden({art:'umzugjetzt'});await new Promise(r=>setTimeout(r,1800));await umzug.starten(p);app.exit(0)}catch(x){buch('Umzug: '+x.message);melden({art:'umzugoffen'})}finally{laeuft=false}}
+const fenster=new Map();
+// Rechte der Spielfenster. Das Mikrofon, nur Ton, bekommt ein Spiel nur, wenn es im unterschriebenen Katalog mit „mikrofon“ eingetragen ist
+const mitTon=(x,d)=>{let h='';try{const u=new URL(x.getURL());if(u.protocol==='spiel:')h=u.hostname}catch{}return!!h&&d?.mediaTypes?.length===1&&d.mediaTypes[0]==='audio'&&fenster.get(h)?.webContents===x&&bib.mikrofon(h)};
+const rechte=w=>w.webContents.session.setPermissionRequestHandler((x,a,cb,d)=>cb(['pointerLock','fullscreen','clipboard-sanitized-write','local-network-access','local-network','loopback-network'].includes(a)||a==='media'&&mitTon(x,d)));
+function starten(id){if(id===KDM)return spielen();const p=bib.ordner(id);if(!p)return;const da=fenster.get(id);if(da){da.focus();return}const w=new BrowserWindow({width:1280,height:800,minWidth:640,minHeight:480,backgroundColor:'#101217',show:false,icon:path.join(__dirname,'launcher','kww.png'),webPreferences:{contextIsolation:true,sandbox:true,nodeIntegration:false,...(bib.netz(id)?{preload:path.join(__dirname,'spielbruecke.js'),backgroundThrottling:false}:{})}});fenster.set(id,w);w.once('ready-to-show',()=>{w.show();start?.hide()});w.on('closed',()=>{fenster.delete(id);if(rundeVon===id){rundeVon='';runde.suche(id,null);runde.stopp();welt.schliessen()}if(!fenster.size&&!f){if(start&&!start.isDestroyed())start.show();else launcher()}});w.webContents.setWindowOpenHandler(()=>({action:'deny'}));w.webContents.on('will-navigate',(e,u)=>{if(!u.startsWith('spiel://'+id+'/'))e.preventDefault()});rechte(w);w.webContents.on('before-input-event',(e,i)=>{if(i.type==='keyDown'&&i.key==='F11'){w.setFullScreen(!w.isFullScreen());e.preventDefault()}});w.loadURL('spiel://'+id+'/index.html')}
+// ---------- Mehrspieler für Spiele aus dem Shop. Nur Spiele mit „netz“ im unterschriebenen Katalog, immer nur eins gleichzeitig ----------
+let rundeVon='';
+const vonSpiel=e=>{for(const[id,w]of fenster)if(!w.isDestroyed()&&w.webContents===e.sender&&e.senderFrame===e.sender.mainFrame&&bib.netz(id)){if(rundeVon&&rundeVon!==id)return'';return rundeVon=id}return''};
+runde.beimEnde=()=>{welt.schliessen()};
+ipcMain.handle('runde-start',(e,n)=>{const id=vonSpiel(e);return id?runde.start(bib.ordner(id),id,String(n).slice(0,16)):{ok:false,f:'nicht erlaubt'}});
+ipcMain.on('runde-stopp',e=>{if(vonSpiel(e))runde.stopp()});
+ipcMain.handle('runde-welt',async e=>{const id=vonSpiel(e),p=runde.port();if(!id||!p)return{ok:false,grund:'kein-spiel'};const k=runde.weltAuf(),r=await welt.oeffnen(p,null,bib.name(id)||'KWW GAMES');if(!runde.port()){welt.schliessen();return{ok:false,grund:'kein-spiel'}}return{ok:!!(r.ip4||r.ip6),k,port:r.port||p,ip4:r.ip4,ip6:r.ip6,grund:r.grund,lokal:r.lokal,intern:p}});
+ipcMain.handle('runde-weltzu',async e=>{if(!vonSpiel(e))return;runde.weltZu();await welt.schliessen()});
+ipcMain.on('runde-suche',(e,an)=>{const id=vonSpiel(e),w=id&&fenster.get(id);if(w)runde.suche(id,an?l=>{if(!w.isDestroyed())w.webContents.send('runde-gef',l)}:null)});
+ipcMain.on('runde-voll',e=>{const w=fenster.get(vonSpiel(e));if(w)w.setFullScreen(!w.isFullScreen())});ipcMain.on('runde-ende',e=>{fenster.get(vonSpiel(e))?.close()});
+const vonStart=e=>start&&e.sender===start.webContents;
+ipcMain.handle('l-stand',e=>vonStart(e)?{version:global.STAND.version,server:neu.server(),lage,ordner:global.STAND.daten}:null);ipcMain.handle('l-bib',(e,n)=>vonStart(e)?bib.liste(!!n):null);ipcMain.on('l-holen',(e,id)=>{if(vonStart(e))paket(String(id))});ipcMain.handle('l-weg',async(e,id)=>{id=String(id);if(!vonStart(e)||fenster.has(id))return false;const z=process.platform==='win32'&&verkn(id);const ok=await bib.entfernen(id).catch(()=>false);if(ok&&z)try{fs.unlinkSync(z)}catch{}return ok});ipcMain.on('l-start',(e,id)=>{if(vonStart(e)&&!/^(fertig|umzugjetzt)$/.test(lage.art))starten(String(id))});
+// Knopf „Optionen“
+const verkn=id=>{const n=bib.name(id);return n?path.join(app.getPath('desktop'),n.replace(/[^\wäöüÄÖÜß .-]/g,'')+'.lnk'):null};
+ipcMain.handle('l-opt',async(e,id,was)=>{id=String(id);if(!vonStart(e))return null;const p=bib.ordner(id);if(was==='kann')return{verkn:process.platform==='win32'};if(!p)return false;if(was==='ordner')return!(await shell.openPath(p));if(was==='verkn'){const z=verkn(id),i=path.join(p,'icon.ico');if(!z||process.platform!=='win32')return false;/* Das Icon liegt außerhalb der Version, damit es Updates überlebt */let ic=process.execPath;try{ic=path.join(p,'..','icon.ico');fs.copyFileSync(i,ic)}catch{ic=process.execPath}return shell.writeShortcutLink(z,'create',{target:process.execPath,args:'--spiel='+id,icon:ic,iconIndex:0,description:bib.name(id)})}return false});ipcMain.on('l-pruefen',e=>{if(vonStart(e))aktualisieren()});ipcMain.handle('l-server',(e,a)=>vonStart(e)?neu.setzen(String(a||'').slice(0,300)):null);ipcMain.on('l-installer',e=>{if(vonStart(e))umziehen(true)});ipcMain.on('l-ordner',e=>{if(vonStart(e))shell.openPath(global.STAND.daten)});ipcMain.on('l-ende',e=>{if(vonStart(e))app.quit()});
+function spielen(){if(f||!kdmOrdner())return;
+  f=new BrowserWindow({width:1600,height:900,minWidth:800,minHeight:500,backgroundColor:'#15181a',fullscreen:!process.argv.includes('--fenster')&&!process.argv.includes('--selbsttest'),show:false,icon:path.join(kdmOrdner(),'icon.png'),webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,sandbox:true,nodeIntegration:false,backgroundThrottling:false}});
+  f.once('ready-to-show',()=>{f.show();start?.close()});f.on('closed',()=>{f=null;lan.stopp();welt.schliessen();if(!TEST&&!ende&&!process.argv.includes('--direkt'))launcher()});
+  f.webContents.on('render-process-gone',(e,d)=>{buch('Spiel beendet: '+JSON.stringify(d));if(d.reason!=='clean-exit'&&nBuch<20)f.reload()});
+  f.webContents.setWindowOpenHandler(({url})=>{if(url.startsWith('https://'))shell.openExternal(url);return{action:'deny'}});
+  f.webContents.on('will-navigate',(e,u)=>{if(!u.startsWith('spiel://')){e.preventDefault();if(u.startsWith('https://'))shell.openExternal(u)}});
+  rechte(f);
+  f.webContents.on('before-input-event',(e,i)=>{if(i.type==='keyDown'&&i.key==='F11'){f.setFullScreen(!f.isFullScreen());e.preventDefault()}});
+  f.loadURL('spiel://app/index.html');
+  if(process.argv.includes('--selbsttest')){f.webContents.on('console-message',(...a)=>console.log('KONS',a[0].message||a[2]));const t=setInterval(async()=>{const z=await f.webContents.executeJavaScript("JSON.stringify([!!window.exe,document.getElementById('lt').textContent,document.getElementById('menue').open,document.getElementById('qu').value,window.SPIEL?SPIEL.B.bauten.length:0,document.fonts.check('700 20px \"Barlow Condensed\"')])");console.log('STAND',z);if(JSON.parse(z)[2]&&!global.st_){global.st_=1;clearInterval(t);await new Promise(r=>setTimeout(r,6000));const b=await f.webContents.capturePage();require('fs').writeFileSync('/tmp/exe.png',b.toPNG());const L=async(x,n=60)=>{for(let i=0;i<n;i++){const v=await f.webContents.executeJavaScript(x);if(v)return v;await new Promise(r=>setTimeout(r,1000))}return 'ZEIT'};await L("document.getElementById('lanauf').click(),1");await L("document.getElementById('lauf').click(),1");console.log('LAN',await L("document.getElementById('lleut').textContent&&document.getElementById('lleut').textContent+' '+document.getElementById('lips').textContent"));await L("document.getElementById('lstart').click(),1");console.log('RUNDE',await L("SPIEL.N.NETZ.an&&!SPIEL.S.baut&&SPIEL.objekte.filter(o=>o.nid).length",200));const J=x=>f.webContents.executeJavaScript(x);console.log('TON',await J("(async()=>{const x=await import('./fx.js');x.tonStart();for(let i=0;i<80&&!x.BK.da;i++)await new Promise(r=>setTimeout(r,250));return x.BK.da+' '+Object.keys(x.BK.b).length})()"));console.log('WELT',await J("(async()=>{const r=await exe.lan.welt();const C=await import('./code.js');const ip=r.lokal||document.getElementById('lips').textContent.match(/[0-9.]{7,}/)[0];const c=C.lesen(C.packen({ip4:ip,port:r.intern,k:r.k}));const auf=w=>new Promise(o=>{const s=new WebSocket('ws://'+c.adr[0]+'/?v=10.5'+w);s.onmessage=m=>{o('offen '+m.data);s.close()};s.onerror=()=>o('abgewiesen');setTimeout(()=>o('Zeit'),8000)});return JSON.stringify([r.ok,r.grund,ip,await auf('&w='+c.w),await auf('&w=falsch')])})()"));await J("document.getElementById('lweg').click(),1");console.log('FERTIG');app.exit(0)}},4000)}
+}
+ipcMain.handle('lan-start',(e,n)=>lan.start(kdmOrdner(),String(n).slice(0,14)));
+ipcMain.on('lan-stopp',()=>lan.stopp());
+// Weltweit öffnen: erst auf Knopfdruck des Gastgebers, Freigabe am Router endet mit dem Spiel
+lan.beimEnde=()=>{welt.schliessen()};
+ipcMain.handle('welt-auf',async()=>{const p=lan.port();if(!p)return{ok:false,grund:'kein-spiel'};const k=lan.weltAuf();const e=await welt.oeffnen(p);if(!lan.port()){welt.schliessen();return{ok:false,grund:'kein-spiel'}}return{ok:!!(e.ip4||e.ip6),k,port:e.port||p,ip4:e.ip4,ip6:e.ip6,grund:e.grund,lokal:e.lokal,intern:p}});
+ipcMain.handle('welt-zu',async()=>{lan.weltZu();await welt.schliessen()});
+let weg=false;app.on('before-quit',e=>{ende=true;if(weg||!welt.offen())return;e.preventDefault();weg=true;Promise.race([welt.schliessen(),new Promise(r=>setTimeout(r,2500))]).then(()=>app.quit())});
+ipcMain.on('lan-suche',()=>lan.suche(l=>{if(f&&!f.isDestroyed())f.webContents.send('lan-gef',l)}));
+// Nur auf Knopfdruck im Menü: öffnet die Windows-Einstellungen für die Grafikkarte. Das Spiel ändert selbst nichts am System
+ipcMain.handle('gpu-stark',async()=>{if(process.platform!=='win32')return{ok:false};await shell.openExternal('ms-settings:display-advancedgraphics');return{ok:true}});
+ipcMain.on('ende',e=>{if(f&&e.sender===f.webContents&&!process.argv.includes('--direkt'))f.close();else app.quit()});
+ipcMain.on('voll',()=>f&&f.setFullScreen(!f.isFullScreen()));
+app.on('window-all-closed',()=>app.quit());

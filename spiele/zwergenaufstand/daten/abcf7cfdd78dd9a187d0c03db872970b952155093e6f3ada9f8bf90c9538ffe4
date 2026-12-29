@@ -1,0 +1,52 @@
+// Alle Geräusche, Stimmen und die Musik werden live erzeugt. Es gibt keine Tondateien
+let c=null,aus,ge,mu,st,ra;const V={ton:.8,musik:.45,stimme:true,helium:false};
+const jetzt=()=>c.currentTime;
+export function an(){if(c){if(c.state==='suspended')c.resume();return}try{c=new AudioContext({latencyHint:'interactive'})}catch{return}aus=c.createDynamicsCompressor();aus.threshold.value=-14;aus.ratio.value=6;aus.connect(c.destination);ge=c.createGain();mu=c.createGain();st=c.createGain();for(const g of[ge,mu,st])g.connect(aus);const R=c.sampleRate;ra=c.createBuffer(1,R*2,R);const d=ra.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;regler({});if(V.spielt)musik(true)}
+export function regler(o){Object.assign(V,o);if(!c)return;const t=jetzt();ge.gain.setTargetAtTime(V.ton,t,.03);st.gain.setTargetAtTime(V.ton*.9,t,.03);mu.gain.setTargetAtTime(V.musik*.42,t,.1);if(!V.stimme)try{speechSynthesis.cancel()}catch{}}
+export const bereit=()=>!!c&&c.state==='running';
+const hk=(g,t,a,l,d)=>{g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(Math.max(.0002,l),t+a);g.gain.exponentialRampToValueAtTime(.0001,t+a+d)};
+const ziel=p=>{if(!p)return ge;const s=c.createStereoPanner();s.pan.value=Math.max(-.8,Math.min(.8,p));s.connect(ge);return s};
+function o(t,art,f0,f1,l,d,a=.005,z=ge){const s=c.createOscillator(),g=c.createGain();s.type=art;s.frequency.setValueAtTime(f0,t);s.frequency.exponentialRampToValueAtTime(Math.max(12,f1),t+a+d);hk(g,t,a,l,d);s.connect(g).connect(z);s.start(t);s.stop(t+a+d+.05);return s}
+function r(t,art,f0,f1,l,d,a=.004,q=.8,z=ge){const s=c.createBufferSource(),b=c.createBiquadFilter(),g=c.createGain();s.buffer=ra;s.loop=true;b.type=art;b.Q.value=q;b.frequency.setValueAtTime(f0,t);b.frequency.exponentialRampToValueAtTime(f1,t+a+d);hk(g,t,a,l,d);s.connect(b).connect(g).connect(z);s.start(t,Math.random()*1.5);s.stop(t+a+d+.05)}
+const K={
+ knall(t,z,g=1){r(t,'lowpass',3200,90,.9*g,.55*g+.15,.003,.7,z);o(t,'sine',130,32,.95*g,.5,.004,z);r(t+.08,'bandpass',900,200,.2*g,.8,.02,.6,z)},
+ matsch(t,z){r(t,'lowpass',1400,160,.8,.22,.004,3,z);o(t,'sine',220,60,.4,.16,.004,z);for(let i=0;i<4;i++)o(t+.06+i*.05,'sine',300+Math.random()*300,150,.13,.06,.004,z)},
+ abschuss(t,z){o(t,'triangle',300,70,.6,.16,.003,z);r(t,'bandpass',1200,300,.45,.14,.003,1,z)},
+ wurf(t,z){r(t,'bandpass',500,1700,.3,.2,.05,2,z)},
+ bong(t,z){for(const[f,l]of[[311,.5],[523,.32],[787,.22],[1190,.14]])o(t,'sine',f,f*.985,l,1.1,.002,z);r(t,'highpass',2500,1500,.4,.05,.002,1,z)},
+ blas(t,z){const s=o(t,'sawtooth',95,150,.16,.8,.1,z);r(t,'bandpass',700,1300,.7,.85,.1,.7,z);return s},
+ zisch(t,z){r(t,'highpass',1800,4200,.35,.5,.02,.8,z)},
+ rakete(t,z){r(t,'bandpass',900,3200,.5,.9,.03,1.2,z);o(t,'sine',500,1700,.12,.9,.05,z)},
+ hopp(t,z){o(t,'sine',240,420,.35,.09,.004,z)},plumps(t,z){o(t,'sine',150,60,.35,.1,.003,z);r(t,'lowpass',700,200,.2,.08,.003,1,z)},
+ sprung(t,z){o(t,'triangle',260,560,.2,.13,.005,z)},
+ harke(t,z){r(t,'highpass',1600,900,.6,.04,.001,1,z);o(t,'triangle',900,160,.6,.12,.002,z);for(let i=0;i<5;i++)o(t+.12+i*.07,'sine',1300+i*160,1500+i*180,.07,.1,.01,z)},
+ klatsch(t,z){r(t,'lowpass',2600,300,.9,.12,.002,1,z);o(t,'sine',120,45,.7,.25,.002,z)},
+ platsch(t,z){r(t,'bandpass',2200,420,.8,.5,.005,.8,z);for(let i=0;i<7;i++)o(t+.2+i*.08,'sine',260+Math.random()*420,700,.12,.06,.004,z)},
+ blub(t,z){for(let i=0;i<3;i++)o(t+i*.09,'sine',180+i*60,420,.16,.07,.004,z)},
+ wuff(t,z){for(const d of[0,.13]){o(t+d,'sawtooth',420,190,.25,.08,.004,z);r(t+d,'bandpass',1100,600,.25,.07,.004,2,z)}},
+ quak(t,z){o(t,'square',520,300,.16,.16,.005,z);o(t+.02,'sawtooth',780,420,.1,.14,.005,z)},
+ korb(t,z){r(t,'lowpass',1500,250,.6,.2,.003,1,z);summ(t,z)},ratter(t,z){o(t,'sawtooth',70,62,.13,.1,.004,z);r(t,'bandpass',1900,1300,.16,.06,.003,2,z)},
+ pfeif(t,z){o(t,'sine',1900,380,.16,1.3,.05,z)},klo(t,z){r(t+.2,'bandpass',500,1500,.5,1.2,.2,1.5,z);for(let i=0;i<8;i++)o(t+.4+i*.11,'sine',500-i*35,250,.12,.09,.004,z)},
+ scherben(t,z){for(let i=0;i<16;i++)o(t+Math.random()*.38,'sine',1700+Math.random()*3600,1500,.12,.12,.001,z);r(t,'highpass',3000,5000,.5,.16,.001,.8,z)},
+ heil(t,z){[523,659,784,1047].forEach((f,i)=>o(t+i*.08,'triangle',f,f,.2,.22,.006,z))},kiste(t,z){[392,523,659].forEach((f,i)=>o(t+i*.07,'square',f,f,.09,.12,.004,z))},
+ taxi(t,z){o(t,'square',440,440,.12,.12,.004,z);o(t+.17,'square',440,440,.12,.2,.004,z);r(t+.3,'lowpass',500,200,.6,.4,.05,1,z)},zaun(t,z){for(let i=0;i<4;i++){r(t+i*.1,'bandpass',1600,900,.5,.04,.002,3,z);o(t+i*.1,'triangle',340,220,.3,.05,.002,z)}},
+ zug(t,z){[392,523].forEach((f,i)=>o(t+i*.12,'triangle',f,f,.25,.3,.006,z))},tick(t,z){o(t,'square',1200,1100,.07,.03,.002,z)},klick(t,z){o(t,'triangle',620,520,.16,.05,.002,z)},nein(t,z){o(t,'square',180,120,.14,.16,.004,z)},chat(t,z){o(t,'sine',880,1180,.13,.08,.004,z)},stimme(t,z){o(t,'triangle',520,700,.18,.1,.004,z)},
+ gong(t,z){for(const[f,l]of[[196,.4],[294,.25],[415,.18],[588,.1]])o(t,'sine',f,f*.99,l,2,.004,z)},
+ sieg(t,z){[[523,0],[523,.14],[523,.28],[698,.42],[880,.7],[784,.92],[880,1.06],[1047,1.24]].forEach(([f,d])=>{o(t+d,'square',f,f,.1,.26,.008,z);o(t+d,'triangle',f/2,f/2,.22,.26,.008,z)})},
+ tuba(t,z){[[147,0],[139,.28],[131,.56],[123,.84]].forEach(([f,d],i)=>o(t+d,'sawtooth',f,i===3?f*.85:f,.22,i===3?.9:.22,.02,z))}};
+const summ=(t,z)=>{const s=c.createOscillator(),g=c.createGain(),l=c.createOscillator(),h=c.createGain();s.type='sawtooth';s.frequency.value=205;l.frequency.value=17;h.gain.value=26;l.connect(h).connect(s.frequency);hk(g,t,.2,.13,3.6);s.connect(g).connect(z);s.start(t);l.start(t);s.stop(t+4);l.stop(t+4)};
+let viele=0;export function klang(n,pan=0,...x){if(!bereit()||!K[n]||viele>26)return;viele++;setTimeout(()=>viele--,220);try{K[n](jetzt()+.005,ziel(pan),...x)}catch{}}
+// Zwergisch: kurze Silben aus zwei Formanten, jede Figur mit eigener Tonlage
+const F=[[730,1090],[530,1840],[390,1990],[570,840],[440,1020],[660,1700]];
+export function brabbeln(text,nr=0,pan=0){if(!bereit())return 0;const n=Math.max(2,Math.min(15,Math.round(text.length/3.4))),g=(150+(nr*47%130))*(V.helium?1.85:1);let t=jetzt()+.02;const z=ziel(pan);for(let i=0;i<n;i++){const s=c.createOscillator(),h=c.createGain(),d=.07+Math.random()*.06,f=g*(1+Math.sin(i*1.1+nr)*.16+(i>n-3?/[?]/.test(text)?.3:-.12:0)),[a,b]=F[(text.charCodeAt(i*3%text.length)+i)%6];s.type='sawtooth';s.frequency.setValueAtTime(f,t);s.frequency.linearRampToValueAtTime(f*(.9+Math.random()*.25),t+d);h.gain.setValueAtTime(0,t);h.gain.linearRampToValueAtTime(.34,t+.015);h.gain.linearRampToValueAtTime(0,t+d);for(const q of[a,b]){const y=c.createBiquadFilter();y.type='bandpass';y.frequency.value=q*(V.helium?1.3:1);y.Q.value=6;s.connect(y).connect(h)}h.connect(z);s.start(t);s.stop(t+d+.02);t+=d+.018}return n*.11}
+// Der Vorsitzende spricht mit der Computerstimme von Windows, wenn eine deutsche da ist, sonst Zwergisch
+let wer=null;const suche=()=>{try{const l=speechSynthesis.getVoices().filter(v=>/^de/i.test(v.lang)&&v.localService!==false);wer=l.find(v=>/stefan|conrad|männ|male/i.test(v.name))||l[0]||null}catch{}};try{suche();speechSynthesis.addEventListener('voiceschanged',suche)}catch{}
+export function vorsitz(text){if(!V.stimme||!c||!V.ton)return;if(wer){try{if(speechSynthesis.speaking)speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text.replace(/e\. V\./g,'e V'));u.voice=wer;u.lang=wer.lang;u.rate=1.08;u.pitch=V.helium?2:.75;u.volume=Math.min(1,V.ton);speechSynthesis.speak(u);return}catch{}}brabbeln(text,2)}
+// ---------- Musik: eigene Polka, Tuba, Akkordeon und Löffelschlag ----------
+const N={h:0,c:1},AK=[[0,4,7],[7,11,14],[0,4,7],[5,9,12],[0,4,7],[2,5,9],[7,11,14],[0,4,7]],
+ ME=['4 . 4 5 7 . 4 .','9 . 7 5 2 . . .','4 . 4 5 7 . 9 .','12 11 9 7 5 . . .','4 . 7 . 12 . 11 9','9 7 5 4 2 . 5 .','7 . 5 . 4 . 2 .','0 . 4 . 0 . . .','12 . 12 11 12 . 7 .','11 . 9 7 11 . . .','12 . 14 12 16 . 12 .','9 11 12 9 5 . . .','7 9 7 4 0 . 4 7','9 . 5 . 2 . 9 .','7 . 11 . 14 . 11 .','12 . 7 . 12 . . .'].map(z=>z.split(' ').map(x=>x==='.'?null:+x));
+let takt=0,uhr=null,naechst=0;const hz=n=>261.63*2**(n/12);
+export function musik(an_){V.spielt=an_;if(!c)return;clearInterval(uhr);uhr=null;if(!an_)return;naechst=jetzt()+.1;uhr=setInterval(()=>{if(c.state!=='running'||V.musik<=0){naechst=Math.max(naechst,jetzt()+.05);return}if(naechst<jetzt()-.5)naechst=jetzt()+.05;while(naechst<jetzt()+.35){achtel(naechst,takt);naechst+=(V.eile?.128:.155)*(takt%2?.94:1.06);takt=(takt+1)%(16*8*2)}},90)}
+function achtel(t,i){const b=(i/8|0)%16,s=i%8,q=(i/8|0)>=16,a=AK[b%8],T=q?5:0,m=ME[b][s];if(s%4===0){const f=hz(a[s?2:0]+T-24-(a[2]>12&&s?12:0));o(t,'triangle',f*1.03,f,.62,.2,.012,mu);o(t,'sawtooth',f,f,.09,.12,.012,mu)}
+  if(s%4===2){for(const n of a){o(t,'sawtooth',hz(n+T-12),hz(n+T-12),.045,.09,.008,mu)}r(t,'highpass',5000,7000,.13,.03,.002,1,mu)}
+  if(m!==null&&!(q&&b%4===3)){const l=ME[b][s+1]===null?.27:.12;for(const d of[-5,6]){const x=o(t,'square',hz(m+T),hz(m+T),.052,l,.014,mu);x.detune.value=d}o(t,'sawtooth',hz(m+T+(q?4:12)),hz(m+T+(q?4:12)),.018,l,.014,mu)}if(q&&b%4===3&&s%2===0){o(t,'sine',hz(a[s/2%3]+T+24),hz(a[s/2%3]+T+24),.09,.16,.004,mu)}}

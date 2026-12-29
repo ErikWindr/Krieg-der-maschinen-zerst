@@ -1,0 +1,3 @@
+// Brücke für Spiele, die im unterschriebenen Katalog mit „netz“ eingetragen sind: eröffnen, Port freigeben, Spiele im Heimnetz finden
+const {contextBridge,ipcRenderer}=require('electron');
+contextBridge.exposeInMainWorld('kww',{start:n=>ipcRenderer.invoke('runde-start',String(n)),stopp:()=>ipcRenderer.send('runde-stopp'),welt:()=>ipcRenderer.invoke('runde-welt'),weltZu:()=>ipcRenderer.invoke('runde-weltzu'),suche:cb=>{ipcRenderer.removeAllListeners('runde-gef');if(cb)ipcRenderer.on('runde-gef',(e,l)=>cb(l));ipcRenderer.send('runde-suche',!!cb)},voll:()=>ipcRenderer.send('runde-voll'),ende:()=>ipcRenderer.send('runde-ende')});

@@ -1,0 +1,63 @@
+// Eine Partie: Der Gastgeber rechnet und verteilt, Mitspieler schicken nur Eingaben und zeigen an, was ankommt
+import {Spiel} from './sim.js';import {Bot} from './bot.js';import {VERSION,FARBEN,HUETE,BAERTE,BOTNAMEN,MOTZ,FORMEN,THEMEN} from './daten.js';
+export const PORT=47810;
+export const sauber=(t,n=16)=>String(t??'').normalize('NFC').replace(/[\p{C}\u2028\u2029]/gu,' ').replace(/\p{M}{3,}/gu,'').replace(/\s+/g,' ').trim().slice(0,n);
+const ganz=(v,n)=>Number.isInteger(v)&&v>=0&&v<n?v:0,wahl=(v,l,e)=>l.includes(v)?v:e;
+export const aussehen=l=>({farbe:ganz(l?.farbe,FARBEN.length),hut:ganz(l?.hut,HUETE.length),bart:ganz(l?.bart,BAERTE.length)});
+export const motz=()=>MOTZ.map(l=>l[Math.random()*l.length|0]).join(' ')+'!';
+const echt=t=>({name:t.name,farbe:FARBEN[t.f],f:t.f,hut:t.hut,bart:t.bart,art:t.weg?'weg':t.art,stufe:t.stufe});
+export class Gastgeber{
+  constructor(cb){this.cb=cb;this.teams=[];this.leute=new Map();this.opt={zwerge:3,hp:100,zeit:35,wahl:true,flut:8,form:'zufall',thema:'zufall'};this.sim=null;this.ws=null;this.chatz=new Map()}
+  // ---------- Vorraum ----------
+  farbe(w){const b=new Set(this.teams.map(t=>t.f));if(!b.has(w))return w;for(let i=0;i<8;i++)if(!b.has(i))return i;return 0}
+  dazu(art,name,l,x={}){if(this.teams.length>=8||this.sim)return null;const a=aussehen(l),t={art,name:sauber(name)||'Zwerg',f:this.farbe(a.farbe),hut:a.hut,bart:a.bart,stufe:1,...x};this.teams.push(t);this.neu();return t}
+  bot(stufe=1){const l=BOTNAMEN.filter(n=>!this.teams.some(t=>t.name===n)),z=n=>Math.random()*n|0;return this.dazu('bot',l[z(l.length)],{farbe:z(8),hut:z(8),bart:z(5)},{stufe})}
+  weg(i){const t=this.teams[i];if(!t||t.art==='ich'||this.sim)return;if(t.art==='netz')this.sys({t:'raus',nr:t.nr});this.teams.splice(i,1);this.neu()}
+  setze(o){Object.assign(this.opt,o);this.neu()}
+  lobby(nr){return{opt:this.opt,teams:this.teams.map(echt),du:this.teams.findIndex(t=>t.nr===nr&&t.art==='netz'),laeuft:!!this.sim}}
+  neu(){if(this.sim)return;for(const nr of this.leute.keys())this.an(nr,['lobby',this.lobby(nr)]);this.cb.lobby?.()}
+  // ---------- Netz ----------
+  async eroeffnen(name){const r=await window.kww.start(name);if(!r.ok)return r;return new Promise(ok=>{const ws=new WebSocket(`ws://127.0.0.1:${r.port}/?v=${VERSION}&k=${r.k}`);let da=false;ws.onmessage=m=>{const s=m.data,i=s.indexOf('|'),nr=+s.slice(0,i);let d;try{d=JSON.parse(s.slice(i+1))}catch{return}if(!Array.isArray(d))return;if(nr===0){if(d[0]==='chef'){da=true;this.ws=ws;this.netz=r;ok(r)}else this.system(d)}else try{this.von(nr,d)}catch(e){console.error(e)}};ws.onclose=()=>{if(!da)ok({ok:false,f:'Der Vermittler antwortet nicht'});else if(this.ws===ws){this.ws=null;this.netz=null;for(const nr of[...this.leute.keys()])this.gegangen(nr);this.cb.netzweg?.()}}})}
+  zu(){const w=this.ws;this.ws=null;this.netz=null;w?.close();window.kww?.stopp()}
+  schick(z,d){if(this.ws?.readyState===1)this.ws.send(z+'|'+JSON.stringify(d))}an(nr,d){this.schick(nr,d)}alle(d){if(this.leute.size)this.schick(0,d)}sys(d){if(this.ws?.readyState===1)this.ws.send('s|'+JSON.stringify(d))}
+  system(d){if(d[0]==='da')this.leute.set(d[1],{name:sauber(d[2])});else if(d[0]==='weg')this.gegangen(d[1]);else if(d[0]==='klopft'||d[0]==='klopfweg'||d[0]==='alarm')this.cb.klopf?.(d)}
+  gegangen(nr){const l=this.leute.get(nr);this.leute.delete(nr);const t=this.teams.find(t=>t.nr===nr&&t.art==='netz');if(!t)return;if(this.sim){t.weg=true;t.nr=-1;this.hinweis(t.name+' ist weg. Der Computer übernimmt so lange die Urlaubsvertretung.');this.bots[this.teams.indexOf(t)]=new Bot(this.sim,this.teams.indexOf(t),1);this.teamsneu()}else{this.teams.splice(this.teams.indexOf(t),1);this.hinweis((l?.name||t.name)+' hat die Kolonie verlassen.');this.neu()}}
+  teamsneu(){this.alle(['teams',this.teams.map(echt)]);this.cb.teams?.(this.teams.map(echt))}
+  von(nr,d){const l=this.leute.get(nr);if(!l)return;const te=()=>this.teams.findIndex(t=>t.nr===nr&&t.art==='netz');switch(d[0]){
+    case'hallo':{if(l.da)return;l.da=true;l.name=sauber(d[1]?.name)||l.name||'Zwerg';const tok=typeof d[1]?.tok==='string'&&/^[a-z0-9]{12,40}$/.test(d[1].tok)?d[1].tok:'';if(this.sim){const i=this.teams.findIndex(t=>t.weg&&tok&&t.tok===tok);if(i>=0){const t=this.teams[i];t.weg=false;t.nr=nr;this.bots[i]=null;this.sim.ein.l=this.sim.ein.r=0;this.hinweis(t.name+' ist wieder da.');this.teamsneu()}else this.hinweis(l.name+' schaut zu.');this.an(nr,['voll',this.voll(i)])}
+      else{const t=this.dazu('netz',l.name,d[1]?.look,{nr,tok});if(!t)this.an(nr,['lobby',this.lobby(nr)]);this.hinweis(l.name+(t?' ist beigetreten.':' schaut zu, es sind schon acht.'))}break}
+    case'look':{const t=this.teams[te()];if(!t||this.sim)return;const a=aussehen(d[1]);t.hut=a.hut;t.bart=a.bart;if(a.farbe!==t.f&&!this.teams.some(x=>x.f===a.farbe))t.f=a.farbe;this.neu();break}
+    case'chat':this.sagt(te(),l.name,d[1],nr);break;case'motz':this.sagt(te(),l.name,motz(),nr);break;
+    case'a':{const i=te();if(i>=0&&this.sim)this.sim.aktion(i,d[1]);break}}}
+  // ---------- Chat ----------
+  sagt(te,name,text,nr=1){text=sauber(text,160);if(!text)return;const j=Date.now(),z=this.chatz.get(nr)||[];while(z.length&&j-z[0]>6000)z.shift();if(z.length>=6)return;z.push(j);this.chatz.set(nr,z);const t=this.teams[te],m={n:t?t.name:name,f:t?FARBEN[t.f]:'#cfc6b8',t:text,te};if(this.sim&&t)this.sim.teams[te].st.wort++;this.alle(['chat',m]);this.cb.chat?.(m)}
+  hinweis(t){const m={t,sys:1};this.alle(['chat',m]);this.cb.chat?.(m)}
+  // ---------- Runde ----------
+  starten(){if(this.sim||this.teams.length<2)return false;const z=l=>l[1+Math.random()*(l.length-1)|0][0],o=this.opt;for(let i=this.teams.length-1;i>=0;i--)if(this.teams[i].weg)this.teams.splice(i,1);
+    this.sim=new Spiel({seed:Math.random()*2**31|0,form:o.form==='zufall'?z(FORMEN):wahl(o.form,FORMEN.map(f=>f[0]),'huegel'),thema:o.thema==='zufall'?z(THEMEN):wahl(o.thema,THEMEN.map(f=>f[0]),'tag'),zwerge:Math.min(o.zwerge,this.teams.length>5?3:5),hp:o.hp,zeit:o.zeit,wahl:o.wahl,flut:o.flut,teams:this.teams.map(t=>({name:t.name}))});
+    this.bots=this.teams.map((t,i)=>t.art==='bot'?new Bot(this.sim,i,t.stufe):null);this.puffer=[];this.plapper=0;for(const nr of this.leute.keys())this.an(nr,['voll',this.voll(this.teams.findIndex(t=>t.nr===nr&&t.art==='netz'))]);this.cb.los?.(this.voll(-1));this.letzt=performance.now();this.rest=0;clearInterval(this.uhr);this.uhr=setInterval(()=>this.lauf(),8);return true}
+  voll(du){return{...this.sim.alles(),teams:this.teams.map(echt),du}}
+  lauf(){const S=this.sim;if(!S)return;const n=performance.now();this.rest=Math.min(300,this.rest+n-this.letzt);this.letzt=n;while(this.rest>=1000/60){this.rest-=1000/60;S.tick();for(const b of this.bots)b?.tick();const e=S.leeren();if(e.length){this.puffer.push(...e);this.cb.ev?.(e);this.botwort(e)}if(S.t%3===0&&this.leute.size){this.alle(['s',S.stand(),this.puffer]);this.puffer=[]}else if(!this.leute.size)this.puffer=[];
+      if(S.phase==='ende'&&!this.fertig){this.fertig=setTimeout(()=>{const r={sieger:S.sieger,st:S.teams.map(t=>t.st)};this.alle(['ergebnis',r]);this.cb.ergebnis?.(r)},2600)}}}
+  // Computergegner motzen im Chat, wenn sie getroffen werden
+  botwort(ev){for(const e of ev)if(e[0]==='au'&&e[2]>17&&this.sim.t>this.plapper&&Math.random()<.4){const g=this.sim.zwerge[e[1]],t=this.teams[g.te];if(t.art!=='bot'||g.von<0||g.von===g.te)continue;this.plapper=this.sim.t+600;const an=this.teams[g.von],i=g.te,s=this.sim;setTimeout(()=>{if(this.sim===s)this.sagt(i,t.name,an.name+', '+motz().replace(/^D/,'d'),-10-i)},900+Math.random()*900)}}
+  tu(te,a){return this.sim?.aktion(te,a)}
+  stand(){return this.sim.stand()}
+  beenden(){clearInterval(this.uhr);clearTimeout(this.fertig);this.fertig=null;this.sim=null;this.teams=this.teams.filter(t=>!t.weg);for(const[nr,l]of this.leute)if(l.da&&!this.teams.some(t=>t.nr===nr)&&this.teams.length<8)this.dazu('netz',l.name,{farbe:0,hut:Math.random()*8|0,bart:0},{nr,tok:''});this.neu()}
+  schluss(){clearInterval(this.uhr);clearTimeout(this.fertig);this.sim=null;this.zu()}}
+export class Gast{
+  constructor(cb){this.cb=cb;this.tok=Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,'0')).join('');this.buf=[];this.v=null;this.du=-1;this.versuche=0}
+  verbinde(adr,schl,name,look){this.adr=adr;this.schl=schl;this.name=name;this.look=look;this.ende=false;return new Promise(ok=>{this.fertig=ok;this.naechste(0)})}
+  naechste(i){if(this.ende)return;if(i>=this.adr.length){if(this.war&&this.versuche++<6){this.cb.weg?.('neu');setTimeout(()=>this.naechste(0),1800);return}this.aus(this.war?'Die Verbindung ist abgerissen.':'Unter dieser Adresse antwortet kein Spiel. Ist es eröffnet, und ist der Port frei?');return}
+    let ws;try{ws=new WebSocket(`ws://${this.adr[i]}/?v=${VERSION}&n=${encodeURIComponent(this.name)}`+(this.schl?'&w='+this.schl:''))}catch{return this.naechste(i+1)}this.ws=ws;let auf=false;const uhr=setTimeout(()=>{if(!auf)ws.close()},7000);
+    ws.onopen=()=>{auf=true;clearTimeout(uhr)};ws.onmessage=m=>{const s=m.data,k=s.indexOf('|');let d;try{d=JSON.parse(s.slice(k+1))}catch{return}if(s.slice(0,k)==='0'){if(d[0]==='warte')this.cb.warte?.();else if(d[0]==='drin'){this.war=true;this.versuche=0;this.sende(['hallo',{name:this.name,look:this.look,tok:this.tok}]);this.fertig?.({ok:true});this.fertig=null}}else this.von(d)};
+    ws.onclose=e=>{clearTimeout(uhr);if(this.ende||this.ws!==ws)return;const g={4001:'Der Gastgeber hat eine andere Spielversion. Startet beide den Launcher neu, dann kommt das Update von selbst.',4002:'Das Spiel ist voll.',4003:'Der Gastgeber hat das Spiel beendet.',4004:'Die Verbindung wurde getrennt.',4005:'Der Gastgeber hat dich nicht hereingelassen.',4006:'Der Gastgeber hat dich aus der Kolonie geworfen.'}[e.code];if(g)return this.aus(g);if(this.war)setTimeout(()=>this.naechste(0),900);else this.naechste(i+1)}}
+  aus(g){if(this.ende)return;this.ende=true;const f=this.fertig;this.fertig=null;if(f)f({ok:false,f:g});else this.cb.raus?.(g)}
+  sende(d){if(this.ws?.readyState===1)this.ws.send(JSON.stringify(d))}
+  von(d){switch(d[0]){case'lobby':this.du=d[1].du;this.buf=[];this.v=null;this.lob=d[1];this.cb.lobby?.();break;case'voll':this.du=d[1].du;this.buf=[{s:d[1].s,e:[]}];this.v=d[1].s;this.t=d[1].s.t-6;this.cb.los?.(d[1]);break;
+    case's':if(!this.v)return;this.buf.push({s:d[1],e:d[2]});if(this.buf.length>400)this.buf.splice(0,200).forEach(b=>b.e.length&&this.cb.ev?.(b.e));break;case'teams':this.cb.teams?.(d[1]);break;case'chat':this.cb.chat?.(d[1]);break;case'ergebnis':this.cb.ergebnis?.(d[1]);break}}
+  tu(te,a){this.sende(['a',a]);return true}sagtText(t){this.sende(['chat',t])}motzt(){this.sende(['motz'])}
+  // Zeigt das Spiel eine Zehntelsekunde versetzt und gleitet zwischen den Ständen
+  stand(dt){const b=this.buf;if(!b.length)return this.v;const l=b[b.length-1].s.t;this.t+=dt*60;const f=l-7-this.t;if(Math.abs(f)>70)this.t+=f;else this.t+=f*Math.min(1,dt*2.5);let ev=null;while(b.length>1&&b[1].s.t<=this.t){b.shift();if(b[0].e.length)(ev??=[]).push(...b[0].e)}const A=b[0].s,Z=b[1]?.s;let v=A;
+    if(Z&&this.t>A.t){const q=Math.min(1,(this.t-A.t)/(Z.t-A.t||1)),m=(a,z)=>a+(z-a)*q,o=new Map(A.o.map(o=>[o[0],o]));v={...A,ws:m(A.ws,Z.ws),wi:Math.abs(A.wi-Z.wi)<2?m(A.wi,Z.wi):Z.wi,g:A.g.map((g,i)=>{const z=Z.g[i];return Math.hypot(z[0]-g[0],z[1]-g[1])>130?g:[m(g[0],z[0]),m(g[1],z[1]),g[2],g[3],g[4]]}),o:Z.o.filter(z=>o.has(z[0])).map(z=>{const a=o.get(z[0]);return[z[0],z[1],m(a[2],z[2]),m(a[3],z[3]),Math.abs(z[4]-a[4])<3?m(a[4],z[4]):z[4],z[5]]})}}this.v=v;if(ev)this.cb.ev?.(ev);return v}
+  schluss(){this.ende=true;this.ws?.close()}}

@@ -1,0 +1,29 @@
+// Computergegner: rechnet Flugbahnen mit derselben Physik durch und zielt je nach Stufe mehr oder weniger genau
+import {WAFFEN,WNR} from './daten.js';import {FLUG} from './sim.js';import {B} from './welt.js';
+const NOTE={kartoffel:[40,46],gurke:[46,50],salat:[34,38],rakete:[42,42],bienen:[70,34],kuerbis:[78,72]},FEHL=[.13,.055,.018];
+export class Bot{
+  constructor(sim,team,stufe=1){this.s=sim;this.te=team;this.stufe=stufe;this.neu()}
+  neu(){this.plan=null;this.denkt=null;this.n=0;this.akt=-1;this.gew=false}
+  wert(x,y,id,g){const[r,d]=NOTE[id],W=r+34;let s=0;for(const q of this.s.zwerge){if(q.tot)continue;const e=Math.hypot(q.x-x,q.y-14-y);if(e>=W)continue;const v=d*Math.min(1,1.25*(1-e/W)+.05);s+=q.te===this.te?-v*(q===g?1.7:1.25):v+(v>=q.hp?28:0)}return s}
+  probe(id,x,y,w,k,g){const f=FLUG[id],v=(2.5+k*14.5)*(id==='kuerbis'?.72:id==='rakete'?.5:1),o={t:id,x:x+Math.cos(w)*20,y:y-17+Math.sin(w)*20,vx:Math.cos(w)*v,vy:Math.sin(w)*v,ri:Math.cos(w)<0?-1:1};if(this.s.voll(o.x,o.y))return null;const ende=f.zeit||420;for(let i=0;i<ende;i++){if(this.s.flug(o,f))return o;if(o.y>this.s.wasser||o.x<-100||o.x>B+100)return null;if(id!=='gurke'&&i>4)for(const q of this.s.zwerge)if(!q.tot&&(q!==g||i>30)&&Math.abs(q.x-o.x)<18&&Math.abs(q.y-16-o.y)<20)return o}return f.zeit?o:null}
+  gang(g,d,n){let x=g.x,y=g.y;for(let i=0;i<n;i++){const s=this.s.schrittlauf(x,y,d);if(!s||s==='fall')return[x,y,i];[x,y]=s;if(y>this.s.wasser-24)return[x,y,Math.max(0,i-12)]}return[x,y,n]}
+  // Rechnet in Häppchen, damit das Bild dabei nicht stockt
+  *denken(g){const S=this.s,z=Math.random,M=S.teams[this.te].mun,fe=S.zwerge.filter(q=>!q.tot&&q.te!==this.te);if(!fe.length)return{w:0,wi:-1,k:.5,geh:[0,0]};
+    const nah=fe.slice().sort((a,b)=>Math.hypot(a.x-g.x,a.y-g.y)-Math.hypot(b.x-g.x,b.y-g.y))[0],ab=Math.hypot(nah.x-g.x,nah.y-g.y),ri=nah.x<g.x?-1:1;
+    if(g.hp<40&&M[WNR.kuchen]&&z()<.55)return{w:WNR.kuchen,wi:-1,k:1,geh:[0,0]};
+    if(ab<46)return{w:M[WNR.laub]&&z()<.35?WNR.laub:WNR.pfanne,wi:ri>0?-.45:Math.PI+.45,k:1,geh:[0,0]};
+    const f=fe[z()*fe.length|0];for(const id of['dixi','wurst','paragraf'])if(M[WNR[id]]&&z()<(id==='dixi'?.5:.2)){const eigen=S.zwerge.some(q=>!q.tot&&q.te===this.te&&Math.abs(q.x-f.x)<150);if(id==='paragraf'||!eigen)return{w:WNR[id],wi:f.x<g.x?Math.PI+.7:-.7,k:1,x:f.x,y:f.y-18,geh:[0,0]}}
+    const orte=[[g.x,g.y,0,0]];for(const d of[-1,1]){const n=30+z()*90|0,[x,y,m]=this.gang(g,d,n);if(m>12)orte.push([x,y,d,m])}
+    let be=null,bw=-1e9;const prob=[14,34,60][this.stufe];for(const[x,y,d,m]of orte)for(const id of['kartoffel','gurke','salat','rakete','bienen','kuerbis']){if(!M[WNR[id]])continue;if(id!=='kartoffel'&&id!=='gurke'&&z()<.45)continue;for(let i=0;i<prob;i++){const wi=id==='rakete'?Math.atan2(f.y-22-y,f.x-x)+(z()-.5)*.5:(z()<.75?ri>0:ri<0)?-z()*1.45:Math.PI+z()*1.45,k=id==='rakete'?.8:.2+z()*.8,o=this.probe(id,x,y,wi,k,g);if(!o)continue;const w=this.wert(o.x,o.y,id,{...g,x,y})-(id==='kartoffel'||id==='gurke'?0:7)-m*.02+z()*3;if(w>bw){bw=w;be={w:WNR[id],wi,k,geh:[d,m]}}if(i%9===8)yield}}
+    if((!be||bw<6)&&z()<.7){for(const id of['dackel','maeher'])if(M[WNR[id]])return{w:WNR[id],wi:ri>0?0:Math.PI,k:1,geh:[0,0]};if(M[WNR.taxi]&&z()<.5)for(let i=0;i<30;i++){const x=nah.x+(z()-.5)*300|0,y=S.oben(x)-2;if(S.frei(x,y)&&y<S.wasser-60)return{w:WNR.taxi,wi:-1,k:1,x,y,geh:[0,0]}}}
+    be=be||{w:0,wi:ri>0?-.7:Math.PI+.7,k:.6,geh:[ri,40]};const e=FEHL[this.stufe];be.wi+=(z()+z()-1)*e;be.k=Math.min(1,Math.max(.1,be.k*(1+(z()+z()-1)*e)));return be}
+  // Wird bei jedem Takt aufgerufen und spielt über dieselben Eingaben wie ein Mensch
+  tick(){const S=this.s;if(S.phase==='wahl'){if(S.stimmen[this.te]<0&&S.uhr<TAKTE-this.te*22-50)S.aktion(this.te,['wahl',Math.random()*3|0]);return}
+    const g=S.zwerge[S.akt];if(!g||g.te!==this.te||S.phase!=='zug'&&S.phase!=='nach'){if(this.plan||this.denkt||this.n)this.neu();return}
+    if(S.phase==='nach'){if(!this.gew){this.gew=true;this.flucht=g.d;S.aktion(this.te,['lauf',g.d>0?1:0,g.d>0?0:1]);this.n=0}const d=-this.flucht;if(++this.n===45||this.gang(g,d,14)[2]<13&&g.b)S.aktion(this.te,['lauf',0,0]);return}
+    this.n++;if(!this.plan){if(this.n<40)return;this.denkt??=this.denken(g);const r=this.denkt.next();if(!r.done)return;this.denkt=null;this.plan=r.value;this.n=0;this.gew=false;S.aktion(this.te,['waffe',this.plan.w])}
+    const p=this.plan,[d,m]=p.geh;if(this.n<=m){if(this.n===1)S.aktion(this.te,['lauf',d<0?1:0,d>0?1:0]);return}
+    if(this.n===m+1){S.aktion(this.te,['lauf',0,0]);this.w0=g.d>0?-.2:Math.PI+.2;return}
+    const k=this.n-m-1;if(k<=50){const e=k/50;S.aktion(this.te,['ziel',this.w0+(p.wi-this.w0)*e*e*(3-2*e)]);return}
+    if(k<=80||!g.b&&k<200)return;if(!S.aktion(this.te,['schuss',p.w,p.wi,p.k,p.x??g.x,p.y??g.y])){if(k>140)S.aktion(this.te,['pass']);else{p.w=0;p.wi=g.d>0?-.7:Math.PI+.7;p.k=.7}}}}
+const TAKTE=780;
