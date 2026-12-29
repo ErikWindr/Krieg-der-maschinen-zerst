@@ -1,6 +1,6 @@
 // Große Stadt, kleine Last: Häuser stehen fern als eine Box mit gerechneter Fassade, in der Nähe entstehen daraus echte Bauteile mit Einrichtung
 import {THREE,V,scene,T,NL,spiegeln,staubKarte,STAUBG} from './kern.js';
-import {hatLaeden,R,W,koll,STAT,baustelle,bauschritt,bauWeg,poolFrei,leise,laut,lautSt,leiseSt,verb,objekte,yq,FARBE as F} from './bauten.js';
+import {hatLaeden,R,W,koll,STAT,baustelle,bauschritt,bauWeg,poolFrei,leise,laut,lautSt,leiseSt,verb,objekte,yq,FARBE as F,haltPruefen} from './bauten.js';
 import {RUHE} from './dinge.js';
 export const SPEZ=[],STROM={nah:26,fern:50,wach:null,ruhig:0,ein:90,aus:135,n:0,bauen:0,frei:null};
 const CAP=2800;let kasten,aA,aB,aC,aF,aR,daecher={},uhr=0,reihe=[],weg=[];
@@ -52,8 +52,8 @@ function weiter(s){if(s.z==3){for(const _ of s.wegg);s.z=0;weg.splice(weg.indexO
 function kastenKoll(s,an){if(an&&!s.k_){const q=s.o;s.k_=W.createCollider(R.ColliderDesc.cuboid((s.b[1]-s.b[0])/2,s.H/2,(s.b[3]-s.b[2])/2).setTranslation(q.x,s.y+s.H/2,q.z).setFriction(.8));koll.set(s.k_.handle,{haus:s})}else if(!an&&s.k_){koll.delete(s.k_.handle);W.removeCollider(s.k_,false);s.k_=null}}
 // Weit weg wacht ein Haus in Häppchen auf, nah oder bei Berührung sofort
 const scheiben=[];const fertig=s=>{const i=scheiben.findIndex(q=>q.s===s);if(i>=0){for(const _ of scheiben[i].g);scheiben[i].e?.();scheiben.splice(i,1)}};
-function aufwachen(s,ruhig){if(!s.still){if(!ruhig)fertig(s);return}fertig(s);s.still=0;s.wz=0;STROM.ruhig--;if(ruhig)scheiben.push({s,g:lautSt(s.bau),e:()=>kastenKoll(s,false)});else{kastenKoll(s,false);laut(s.bau)}}
-function einschlafen(s){const b=s.bau;if(s.still||b.dreckig||b.wach>0||b.bruch||b.fall)return;fertig(s);s.still=1;s.bz=b.bz;STROM.ruhig++;/* Vom stark zerstörten Haus steht zu wenig, um es durch einen Kasten zu ersetzen */s.ohne=b.weg>=b.ges*.3;if(!s.ohne)kastenKoll(s,true);scheiben.push({s,g:leiseSt(s.bau)})}
+function aufwachen(s,ruhig){s.wt=performance.now()+14e3;if(!s.still){if(!ruhig)fertig(s);return}fertig(s);s.still=0;s.wz=0;STROM.ruhig--;if(ruhig)scheiben.push({s,g:lautSt(s.bau),e:()=>{kastenKoll(s,false);haltPruefen(s.b)}});else{kastenKoll(s,false);laut(s.bau);haltPruefen(s.b)}}
+function einschlafen(s){const b=s.bau;if(s.still||(s.wt||0)>performance.now()||b.dreckig||b.wach>0||b.bruch||b.fall)return;fertig(s);s.still=1;s.bz=b.bz;STROM.ruhig++;/* Vom stark zerstörten Haus steht zu wenig, um es durch einen Kasten zu ersetzen */s.ohne=b.weg>=b.ges*.3;if(!s.ohne)kastenKoll(s,true);scheiben.push({s,g:leiseSt(s.bau)})}
 function scheibe(){const t0=performance.now();while(scheiben.length){const q=scheiben[0];if(q.g.next().done){q.e?.();scheiben.shift()}if(performance.now()-t0>1.1)break}}
 export function wachen(p,r){for(const s of SPEZ)if(s.still&&abst(s,p)<r&&(p.y===undefined||p.y<s.y+s.H+r+5))aufwachen(s)}
 let ru=0;function ruheSchritt(dt,p,v){scheibe();ru-=dt;for(const s of SPEZ)if(s.still&&(s.wz||s.bau.bz!==s.bz||s.bau.dreckig))aufwachen(s);if(ru>0)return;ru=.2;

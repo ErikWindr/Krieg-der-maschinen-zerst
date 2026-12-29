@@ -8,5 +8,5 @@ export const messen=(wo,ms)=>{const z=ZT.get(wo)||[0,0];z[0]+=ms;ZT.set(wo,z)};
 export const TIEF={fps:0,t:''};export function tief(fps,mehr){if(fps<TIEF.fps||!TIEF.fps){TIEF.fps=fps;TIEF.t='Schwächste Stelle: '+Math.round(fps)+' fps, '+mehr()+', '+zeiten()}}
 export{ZT};export function bildZeit(){for(const z of ZT.values()){z[1]=z[1]*.95+z[0]*.05;z[0]=0}}
 export const zeiten=()=>[...ZT].sort((a,b)=>b[1][1]-a[1][1]).slice(0,13).map(([n,z])=>n+' '+z[1].toFixed(1)).join(', ')+' ms';
-export const bericht=(...z)=>['Krieg der Maschinen: Zerstörung 11.0',...z,'Grafikkarte: '+SCH.karte,'Grafik zurückgesetzt: '+SCH.verlust,'Fehler: '+(SCH.l.length||'keine'),...SCH.l.map(x=>'['+x.z+' s, '+x.n+'x] '+x.t)].join('\n');
+export const bericht=(...z)=>['Krieg der Maschinen: Zerstörung 11.1',...z,'Grafikkarte: '+SCH.karte,'Grafik zurückgesetzt: '+SCH.verlust,'Fehler: '+(SCH.l.length||'keine'),...SCH.l.map(x=>'['+x.z+' s, '+x.n+'x] '+x.t)].join('\n');
 addEventListener('error',e=>{if(e.error)fehler('Seite',e.error)});addEventListener('unhandledrejection',e=>fehler('Zusage',e.reason));

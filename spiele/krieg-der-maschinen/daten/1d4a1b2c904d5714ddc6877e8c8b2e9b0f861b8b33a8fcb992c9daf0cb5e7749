@@ -21,7 +21,7 @@ import {Figur} from './figur.js';
 import * as fx from './fx.js';
 import * as MO from './modi.js';
 const {MODUS,RENN,uhr}=MO;
-export const VERSION='11.0',PORT=47800;
+export const VERSION='11.1',PORT=47800;
 export const NETZ={an:false,host:false,id:0,gast:0,saat:1,lv:0};
 const $=i=>document.getElementById(i),R0=x=>Math.round(x*1000)/1000,R2=x=>Math.round(x*100)/100;
 const FARBEN=[0x2f7fe0,0xe05a2f,0x3fbf5a,0xe0c02f,0xb04fe0,0x2fd0d0,0xe04f9a,0xd8d8d8],TF=[0x2f7fe0,0xe0452f],TN=['Blau','Rot'];
@@ -143,7 +143,7 @@ const weitWeg=p=>{if(LASTV.alles)return false;const q=H.S.fz?.rb?H.S.fz.p1:H.S.p
 const schl=b=>b.spez?'s'+b.spez.i:b.nk;
 function merkKaputt(k,l,sofort){let s=kaputt.get(k);if(!s)kaputt.set(k,s=new Set());const n=l.filter(i=>!s.has(i));for(const i of n)s.add(i);if(!n.length)return;const b=NETZ.an&&!sofort?B.bauten.find(b=>schl(b)===k):null,w=b?.box&&weitWeg({x:(b.box[0]+b.box[1])/2,z:(b.box[4]+b.box[5])/2});if(w)b.fremd=B.PH.alter+7;wartet.push({k,l:n,f:w,t:performance.now()+(sofort?0:w?250:2600)});if(!b&&!sofort&&k[0]=='s')H.vormerken(+k.slice(1))}
 function kaputtPruefen(){const jetzt=performance.now(),da=new Map();for(const b of B.bauten){const k=schl(b);if(k)da.set(k,b);if(!k)continue;let s=kaputt.get(k);if(s&&!b.abgl){b.abgl=true;b.fremd=B.PH.alter+7;for(const i of s){const p=b.t[i];if(p&&p.st===0)B.stumm(p)}}if(b.fremd>0&&b.box&&weitWeg({x:(b.box[0]+b.box[1])/2,z:(b.box[4]+b.box[5])/2}))b.fremd=B.PH.alter+4;if(!b.beruehrt)continue;b.abgl=true;const n=[];b.t.forEach((p,i)=>{if(p.st!==0&&!s?.has(i))n.push(i)});if(n.length){if(!s)kaputt.set(k,s=new Set());for(const i of n)s.add(i);sende('b',[k,JSON.stringify(n)])}}
-  let z=0;wartet=wartet.filter(w=>{if(w.t>jetzt)return true;const b=da.get(w.k);if(!b)return false;b.abgl=true;const l=w.l.map(i=>b.t[i]).filter(p=>p&&p.st===0);if(w.f&&l.length){LASTV.teile+=l.length;for(let i=0;i<Math.min(3,1+l.length/30);i++){const p=wahl(l);fx.staub?.(p.p,p.mat,1.6);fx.splitter?.(p.p,4,p.mat,5)}if(l.length>25)fx.grollen(l[0].p,1.2)}for(const p of l){if(!w.f&&z++<16&&!p.grund&&cam.position.distanceTo(p.p)<120)B.zerbrechen(p);else B.stumm(p)}return false})}
+  let z=0;wartet=wartet.filter(w=>{if(w.t>jetzt)return true;const b=da.get(w.k);if(!b)return false;b.abgl=true;const l=w.l.map(i=>b.t[i]).filter(p=>p&&p.st===0);if(w.f&&l.length){LASTV.teile+=l.length;for(let i=0;i<Math.min(3,1+l.length/30);i++){const p=wahl(l);fx.staub?.(p.p,p.mat,1.6);fx.splitter?.(p.p,4,p.mat,5)}if(l.length>25)fx.grollen(l[0].p,1.2)}for(const p of l){if(!w.f&&z++<16&&!p.grund&&cam.position.distanceTo(p.p)<120)B.tut(0,()=>B.zerbrechen(p));else B.stumm(p)}return false})}
 // ---------- Gegner übertragen ----------
 const lebte=new Map();
 function gegnerSenden(){const l=[];for(const g of GEG.liste){if(!g.rb)continue;if(g.tot){if(lebte.get(g.gid)){lebte.delete(g.gid);sende('gs',[g.gid,g.platt?1:0])}continue}lebte.set(g.gid,true);const p=g.p1,q=g.q1,v=g.v||g.vl;l.push([g.gid,g.art,R2(p.x),R2(p.y),R2(p.z),R0(q.x),R0(q.y),R0(q.z),R0(q.w),R2(v.x),R2(v.y),R2(v.z),g.sinn.zu,R2(g.hp/(g.hpm||g.hp)),...g.zustand().map(R2)])}

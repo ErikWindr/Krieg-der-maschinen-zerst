@@ -1,7 +1,7 @@
 import {wagenRad,istGlas,glasRiss} from './wagen.js';import {platsch,ziehen} from './wasser.js';
 // Fahrzeugmodelle, Fahrphysik, explosive Objekte
 import {THREE,V,rnd,wahl,scene,cam,T,spiegeln,LAUB,grob} from './kern.js';
-import {R,W,koll,objekte,explosion,mergeG,PH} from './bauten.js';
+import {R,W,koll,objekte,explosion,mergeG,PH,WER} from './bauten.js';
 import * as fx from './fx.js';
 import {dingMat} from './dinge.js';
 import {waldModelle,waldFaeller,hoehe,WY,WZ as WIND} from './gelaende.js';
@@ -116,7 +116,7 @@ export class Objekt{constructor(g,x,y,z,ry,o){this.g=g;scene.add(g);this.o=o;thi
     this.p0=V(x,y,z);this.q0=q.clone();this.p1=this.p0.clone();this.q1=q.clone();this.vl=V();g.position.copy(this.p0);g.quaternion.copy(q);objekte.push(this)}
   los(){if(this.fest){this.fest=false;PH.neuB=1;this.rb.setBodyType(R.RigidBodyType.Dynamic,true)}}
   stoss(f){if(this.tot)return;if(this.fest&&f>(this.o.halt??5e4))this.los();const b=this.o.bruch;if(b&&f>b)this.treffer((f-b)/b*22,this.p1,0)}
-  treffer(s,von,f){const m=this.rb.mass(),c=this.p1;if(f>.03&&this.fest&&s>8)this.los();if(!this.fest&&f){const l=c.distanceTo(von)+.4,au=!!this.t,v=au?Math.min(6.5,f*13/(1+m/3000))*Math.min(1,.18+s/230):Math.min(17,f*20/(1+m/3500));this.rb.applyImpulse({x:(c.x-von.x)/l*v*m,y:(au?Math.min(.34,Math.max(0,(c.y-von.y)/l)*.3+.16):(c.y-von.y)/l*.5+.45)*v*m,z:(c.z-von.z)/l*v*m},true);const w=m*v*(this.o.rad||.5)*(au?.10:.22);this.rb.applyTorqueImpulse({x:rnd(-1,1)*w,y:rnd(-.5,.5)*w,z:rnd(-1,1)*w},true)}
+  treffer(s,von,f){if(WER.w!==undefined){this.zl=WER.w;if(WER.w===1)this.vm=(this.vm||0)+Math.max(0,Math.min(s,this.hp))}const m=this.rb.mass(),c=this.p1;if(f>.03&&this.fest&&s>8)this.los();if(!this.fest&&f){const l=c.distanceTo(von)+.4,au=!!this.t,v=au?Math.min(6.5,f*13/(1+m/3000))*Math.min(1,.18+s/230):Math.min(17,f*20/(1+m/3500));this.rb.applyImpulse({x:(c.x-von.x)/l*v*m,y:(au?Math.min(.34,Math.max(0,(c.y-von.y)/l)*.3+.16):(c.y-von.y)/l*.5+.45)*v*m,z:(c.z-von.z)/l*v*m},true);const w=m*v*(this.o.rad||.5)*(au?.10:.22);this.rb.applyTorqueImpulse({x:rnd(-1,1)*w,y:rnd(-.5,.5)*w,z:rnd(-1,1)*w},true)}
     this.hp-=s;if(this.stossend)this.hp=Math.max(this.hp,1);if(this.hp<=0&&!this.tot&&this.o.ex){this.tot=true;this.zuend=rnd(.03,.22)}}
   schritt(dt){if(this.zuend!==undefined){this.zuend-=dt;if(this.zuend<=0){this.zuend=undefined;this.hoch()}}if(this.p1.y<-60)this.entfernen()}
   hoch(){const e=this.o.ex,p=this.p1.clone().add(V(0,this.o.my||0,0));if(this.o.bleibt){const m=this.rb.mass();this.los();this.rb.applyImpulse({x:rnd(-2,2)*m,y:rnd(.9,2.3)*m,z:rnd(-1,1)*m},true);this.rb.applyTorqueImpulse({x:rnd(-1,1)*m*.9,y:0,z:rnd(-1,1)*m*1.1},true);this.g.traverse(o=>{if(o.isMesh){if(o.material.uF){o.userData.weg=true;o.visible=false}o.material=MM.ausgebrannt}});explosion(p,e[0],e[1],{eigen:this,brand:false,art:'benzin'});fx.brand(()=>this.rb?this.g.position.clone().add(V(0,.8,0)):null,22,1.5)}else{this.entfernen();explosion(p,e[0],e[1],{art:'benzin'})}}

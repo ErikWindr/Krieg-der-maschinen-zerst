@@ -14,7 +14,9 @@ export let R,W,EQ,KTRL;
 export const PH={dt:1/60,slow:false};
 export const koll=new Map();        // Collider-Handle -> {teil} oder {obj}
 export const bauten=[],verb=[],lose=[],objekte=[];   // Gebäude, Verbundkörper, Einzelteile, Objekte (Fässer, Fahrzeuge, ...)
-export const STAT={zahl:0,ges:0,weg:0,haus:0,fertig:null,knall:null};export const STATD={n:0,weg:0};
+// Wer richtet gerade Schaden an? 1 der eigene Spieler, 0 jemand anderes, leer die reine Physik. Danach richten sich alle Punkte
+export const WER={w:undefined};export const tut=(w,g)=>{const a=WER.w;WER.w=w;try{return g()}finally{WER.w=a}};
+export const STAT={meins:0,hausM:0,zahl:0,ges:0,weg:0,haus:0,fertig:null,knall:null};export const STATD={n:0,weg:0};
 const DICHTE={beton:2300,putz:2100,ziegel:1800,blech:900,glas:900,holz:600,stoff:180,dach:1300,treppe:2300,stein:2200};
 const FEST={beton:900e3,putz:760e3,ziegel:480e3,blech:260e3,glas:5e3,holz:4e4,stoff:4e4,dach:190e3,treppe:700e3,stein:820e3};   // Bruchkraft in Newton
 const LEBEN={beton:100,putz:90,ziegel:66,blech:52,glas:3,holz:20,stoff:20,dach:34,treppe:90,stein:95};
@@ -36,7 +38,7 @@ export function initPools(){const b=new THREE.BoxGeometry(1,1,1);for(const [k,n]
   const ge=[];for(let i=0;i<=16;i++){const g=new THREE.BoxGeometry(.008,1,.35);g.translate(-.5+i/16,0,0);ge.push(g)}const h=new THREE.BoxGeometry(1.01,.05,1);h.translate(0,.5,0);ge.push(h);pools.gelaender=new Pool(flach([...[0,2,4,6,8,10,12,14,16].map(i=>[-.5+i/16,0,.008,.98]),[0,.5,1,.05]],.1),MAT.stahl,9000).feinEin(mergeG(ge),420,40);
   for(const k of['beton','putz','ziegel','blech','holz','stoff','dach']){scherben[k]=[];for(let i=0;i<4;i++)scherben[k].push(new Pool(i<3?plattenForm(i+2+k.length):brockenForm(k.length),MAT[k],k=='beton'?4200:3000))}scherben.treppe=scherben.stein=scherben.beton}
 export function mergeG(l){let n=0;const g=l.map(a=>{const b=a.index?a.toNonIndexed():a;n+=b.attributes.position.count;return b}),o=new THREE.BufferGeometry();for(const [k,s] of[['position',3],['normal',3],['uv',2]]){const f=new Float32Array(n*s);let i=0;for(const b of g){f.set(b.attributes[k].array,i);i+=b.attributes[k].array.length}o.setAttribute(k,new THREE.BufferAttribute(f,s))}return o}
-export function neueWelt(){wellen.length=spaet.length=0;if(W){W.free();EQ.free()}PH.alter=0;koll.clear();bauten.length=verb.length=lose.length=0;STAT.ges=STAT.weg=STAT.haus=STAT.zahl=0;for(const p of Object.values(pools))p.leer();for(const a of Object.values(scherben))a.forEach(p=>p.leer());
+export function neueWelt(){wellen.length=spaet.length=fall.length=stuetz.length=pruefL.length=halde.length=0;haldeN=0;lager.clear();if(W){W.free();EQ.free()}PH.alter=0;koll.clear();bauten.length=verb.length=lose.length=0;STAT.ges=STAT.weg=STAT.haus=STAT.zahl=STAT.meins=STAT.hausM=0;WER.w=undefined;for(const p of Object.values(pools))p.leer();for(const a of Object.values(scherben))a.forEach(p=>p.leer());
   W=new R.World({x:0,y:-9.81,z:0});EQ=new R.EventQueue(true);W.colliders.unmapRemovedColliders=()=>{};W.mapNewSoftBodies=()=>{}; // Rapier geht sonst nach jedem Schritt alle 20.000 Collider einzeln durch, das ist nur für weiche Körper nötig
   // Collider eines entfernten Körpers werden dort schon einzeln ausgetragen
   W.timestep=1/60;
@@ -71,11 +73,12 @@ export class Bau{
     if(this.dreckig){this.dreckig=false;this.wach=5;const da=new Set(),q=[];for(const p of this.t)if(p.st===0&&p.boden&&!p.glas){da.add(p);q.push(p)}while(q.length){const p=q.pop();for(const n of p.b)if(n.st===0&&!da.has(n)){da.add(n);if(!n.glas)q.push(n)}}
       const ab=this.t.filter(p=>p.st===0&&!da.has(p));if(ab.length)this.trag&&ab.length>120?abbrechen(ab):loesen(ab);if(this.trag&&!this.bruch){const u=this.ohneHalt();if(u.length)this.bruch={u,t:rnd(.12,.55)}}}
     if(this.bruch){this.bruch.t-=dt;if(Math.random()<21*dt){const c=wahl(this.bruch.u);if(c.st===0){fx.staub(c.p,c.mat,.7);fx.splitter(c.p,2,c.mat,3)}}if(this.bruch.t<=0){this.bruch=null;const u=this.ohneHalt();if(u.length){abbrechen(u);this.dreckig=true}}}
-    this.uhr-=dt;if(this.uhr>0)return;this.uhr=.12;
+    this.uhr-=dt;if(this.uhr>0)return;this.uhr=.12+Math.random()*.05;
     if(this.fall){this.fall.t-=.12;const s=this.fall.l;if(Math.random()<.8){const c=wahl(this.t);if(c.st===0&&Math.abs(c.lvl-s)<=1&&(c.zo??0)===this.fall.z){fx.staub(c.p,c.mat,.6);fx.splitter(c.p,3,c.mat,3)}}fx.grollen(this.t[0].p,.5);
       if(this.fall.t<=0){const l=this.fall.l,z=this.fall.z,n=this.fall.n;this.fall=null;if(this.trag)for(const p of this.t)if(p.st===0&&!p.grund&&!p.platte&&p.lvl===l&&(p.zo??z)===z)p.glas?glasBruch(p):Math.random()<.5?zerbrechen(p):einzeln(p);const o=this.t.filter(p=>p.st===0&&p.lvl>l&&(p.zo??z)===z);if(o.length)this.trag?abbrechen(o,{n}):loesen(o);this.dreckig=true}return}
-    for(const [zo,stock] of this.zo||[]){let ob=0,X=0,Z=0;const L=[...stock.keys()].sort((a,b)=>b-a);const st=this.t.filter(p=>p.st===0&&!p.glas&&p.zo===zo).sort((a,b)=>b.lvl-a.lvl);let i=0;
-    for(const l of L){while(i<st.length&&st[i].lvl>l){const p=st[i++];ob+=p.m;X+=p.m*p.p.x;Z+=p.m*p.p.z}const s=stock.get(l);if(ob<8e3||!s.W)continue;const S=this.t.filter(p=>p.steh&&p.st===0&&p.lvl===l&&p.zo===zo);if(!S.length||S.length===s.n)continue;
+    if(!this.lz_||this.lzN!==this.t.length){/* Reihenfolge je Tragwerk nur einmal bestimmen, sie ändert sich nie */this.lzN=this.t.length;this.lz_=new Map();for(const zo of this.zo?.keys()||[]){const l=this.t.filter(p=>!p.glas&&p.zo===zo).sort((a,b)=>b.lvl-a.lvl),S=new Map();for(const p of l)if(p.steh){let q=S.get(p.lvl);if(!q)S.set(p.lvl,q=[]);q.push(p)}this.lz_.set(zo,[l,S])}}
+    for(const [zo,stock] of this.zo||[]){let ob=0,X=0,Z=0;const [st,SL]=this.lz_.get(zo),L=stock.L_||(stock.L_=[...stock.keys()].sort((a,b)=>b-a));let i=0;
+    for(const l of L){while(i<st.length&&st[i].lvl>l){const p=st[i++];if(p.st!==0)continue;ob+=p.m;X+=p.m*p.p.x;Z+=p.m*p.p.z}const s=stock.get(l);if(ob<8e3||!s.W)continue;const S=(SL.get(l)||[]).filter(p=>p.st===0);if(!S.length||S.length===s.n)continue;
       let cx=0,cz=0;for(const p of S){cx+=p.p.x;cz+=p.p.z}cx/=S.length;cz/=S.length;let sx=.6,sz=.6;for(const p of S){sx+=(p.p.x-cx)**2;sz+=(p.p.z-cz)**2}const ex=X/ob-cx,ez=Z/ob-cz;let mx=0,mn=1e9;for(const p of S){const r=ob*(1/S.length+ex*(p.p.x-cx)/sx+ez*(p.p.z-cz)/sz);mx=Math.max(mx,r);mn=Math.min(mn,r)}
       if(mx>(this.reserve||2.7)*s.W/s.n){this.fall={l,z:zo,t:rnd(.25,.9),n:[ex,ez]};return}}}}
 }
@@ -84,20 +87,22 @@ const _e=V(),_v=V(),_v2=V(),_q=new THREE.Quaternion(),_q2=new THREE.Quaternion()
 function ausd(p){if(p.q.w===1)return p.h;const m=new THREE.Matrix4().makeRotationFromQuaternion(p.q).elements;return V(Math.abs(m[0])*p.h.x+Math.abs(m[4])*p.h.y+Math.abs(m[8])*p.h.z,Math.abs(m[1])*p.h.x+Math.abs(m[5])*p.h.y+Math.abs(m[9])*p.h.z,Math.abs(m[2])*p.h.x+Math.abs(m[6])*p.h.y+Math.abs(m[10])*p.h.z)}
 const hk=(h,f=.985)=>[Math.max(.03,h.x*f),Math.max(.03,h.y*f),Math.max(.03,h.z*f)];
 function statKoll(p){if(RUHE.an)return;const c=W.createCollider(R.ColliderDesc.cuboid(...hk(p.h)).setTranslation(p.p.x,p.p.y,p.p.z).setRotation(p.q).setFriction(.8).setRestitution(0));p.k=c;koll.set(c.handle,{teil:p})}
-function kollWeg(p){if(p.k){koll.delete(p.k.handle);W.removeCollider(p.k,true);p.k=null}}
+function kollWeg(p){if(p.st===0&&haldeN&&!RUHE.weg)stuetzWeg(p.p,Math.max(p.h.x,p.h.y,p.h.z));if(p.k){koll.delete(p.k.handle);W.removeCollider(p.k,true);p.k=null}}
 
 // Stoßkörper eines unberührten Hauses weglassen, solange nichts in der Nähe ist: sichtbar bleibt alles, gerechnet wird mit einem Kasten
 export function leise(b){for(const p of b.t){if(p.st!==0)continue;if(p.k){koll.delete(p.k.handle);W.removeCollider(p.k,false);p.k=null}if(p.dinge)for(const d of p.dinge)kollAus(d)}}
 export function* lautSt(b){let n=0;for(const p of b.t){if(p.st===0&&!p.k){statKoll(p);n++}if(p.st===0&&p.dinge)for(const d of p.dinge)if(!d.k){kollAn(d);n++}if(n>90){n=0;yield}}}
-export function* leiseSt(b){let n=0;for(const p of b.t){if(p.st!==0)continue;if(p.k){koll.delete(p.k.handle);W.removeCollider(p.k,false);p.k=null;n++}if(p.dinge)for(const d of p.dinge){kollAus(d);n++}if(n>60){n=0;yield}}}
+export function* leiseSt(b){let n=0;for(const p of b.t){if(p.st!==0)continue;if(p.k){koll.delete(p.k.handle);W.removeCollider(p.k,false);p.k=null;n++}if(p.dinge)for(const d of p.dinge){kollAus(d);n++}if(n>500){n=0;yield}}}
 export function laut(b){for(const p of b.t){if(p.st!==0)continue;if(!p.k)statKoll(p);if(p.dinge)for(const d of p.dinge)kollAn(d)}}
 // Unberührtes Gebäude wieder abräumen, in Häppchen
-export function* bauWeg(b){const i=bauten.indexOf(b);if(i>=0)bauten.splice(i,1);let n=0;for(const p of b.t){if(p.st!==0)continue;kollWeg(p);p.st=3;p.pool.weg(p.s);for(const e of p.ex)e.pool.weg(e.s);p.ex=[];if(p.dinge)for(const d of p.dinge.slice())dingWeg(d);if(++n%50==0)yield}}
+export function* bauWeg(b){const i=bauten.indexOf(b);if(i>=0)bauten.splice(i,1);let n=0;for(const p of b.t){if(p.st!==0)continue;RUHE.weg=1;kollWeg(p);RUHE.weg=0;p.st=3;p.pool.weg(p.s);for(const e of p.ex)e.pool.weg(e.s);p.ex=[];if(p.dinge)for(const d of p.dinge.slice())dingWeg(d);if(++n%50==0)yield}}
 export const poolFrei=()=>Math.min(...['beton','putz','ziegel','glas','rahmen','holz'].map(k=>(400000-pools[k].n+pools[k].frei.length)/400000));
 // Lage eines Teils in der Welt
-export function lage(p,o=_v){if(p.st===2&&p.lk?.liegt&&p.lk.p1)return o.copy(p.lk.p1);if(p.st===0||!p.kp?.rb)return o.copy(p.p);const t=p.kp.rb.translation(),r=p.kp.rb.rotation();return o.copy(p.lp).applyQuaternion(_q2.set(r.x,r.y,r.z,r.w)).add(_v2.set(t.x,t.y,t.z))}
-function lageQ(p){if(p.st===2&&p.lk?.liegt&&p.lk.q1)return p.lk.q1.clone();if(p.st===0||!p.kp?.rb)return p.q.clone();const r=p.kp.rb.rotation();return new THREE.Quaternion(r.x,r.y,r.z,r.w).multiply(p.lq)}
-const gezaehlt=p=>{if(!p.zz){p.zz=1;if(!p.glas&&!p.grund){STAT.weg+=p.m;STAT.teil?.(p);const b=p.bau;b.beruehrt=1;b.weg+=p.m;if(!b.hin&&b.weg>b.ges*.7){b.hin=1;if(b.ges>4e4){STAT.haus++;STAT.fertig?.(b.name)}}}}};
+export function lage(p,o=_v){if(p.st===2&&p.lk&&!p.lk.rb&&p.lk.p1)return o.copy(p.lk.p1);if(p.st===0||!p.kp?.rb)return o.copy(p.p);const t=p.kp.rb.translation(),r=p.kp.rb.rotation();return o.copy(p.lp).applyQuaternion(_q2.set(r.x,r.y,r.z,r.w)).add(_v2.set(t.x,t.y,t.z))}
+function lageQ(p){if(p.st===2&&p.lk&&!p.lk.rb&&p.lk.q1)return p.lk.q1.clone();if(p.st===0||!p.kp?.rb)return p.q.clone();const r=p.kp.rb.rotation();return new THREE.Quaternion(r.x,r.y,r.z,r.w).multiply(p.lq)}
+// Fällt etwas ohne neuen Treffer weiter zusammen, gehört es dem, der am Haus den größeren Schaden angerichtet hat
+const schuld=b=>b?.sm||b?.sa?((b.sm||0)>(b.sa||0)?1:0):undefined;
+const gezaehlt=p=>{if(!p.zz){p.zz=1;if(!p.glas&&!p.grund){STAT.weg+=p.m;const b=p.bau,mir=WER.w??schuld(b);if(WER.w===1)b.sm=(b.sm||0)+p.m*.02;else if(WER.w===0)b.sa=(b.sa||0)+p.m*.02;if(mir===1)STAT.meins+=p.m;STAT.teil?.(p,mir===1);b.beruehrt=1;b.weg+=p.m;if(!b.hin&&b.weg>b.ges*.7){b.hin=1;if(b.ges>4e4){STAT.haus++;if(schuld(b)===1)STAT.hausM++;STAT.fertig?.(b.name)}}}}};
 const dingeLos=(p,v,von)=>{if(p.dinge)for(const d of p.dinge.slice()){const u=v.clone().add(V(rnd(-.6,.6),rnd(.2,1),rnd(-.6,.6)));if(d.t.o.ex&&!von)kaputt(d,u,true);else if(d.t.o.ohne||Math.random()<.22)kaputt(d,u);else frei(d,u)}};
 export function teilNahe(c,l){const h=W.castRay(new R.Ray({x:c.x,y:c.y,z:c.z},{x:0,y:-1,z:0}),l,true,undefined,undefined,undefined,undefined,k=>!koll.get(k.handle)?.ding);const t=h&&koll.get(h.collider.handle)?.teil;return t&&t.st===0?t:null}
 
@@ -117,7 +122,7 @@ function dynKoll(p,rb,lp,lq){const d=R.ColliderDesc.cuboid(...hk(p.h,.96)).setTr
 function geschw(k,p){if(!k.rb)return V();const c=k.rb.translation();return _e.set(p.x-c.x,p.y-c.y,p.z-c.z).cross(k.vw).multiplyScalar(-1).add(k.vl).clone()}
 const istK=k=>k&&k.vl;
 
-function raus(p){const k=p.kp;if(p.st===0){p.bau.dreckig=true}else if(p.st===1&&k.verbund){k.t.splice(k.t.indexOf(p),1);k.dreckig=true}else if(p.st===2){if(p.lk.liegt){haldeRaus(p.lk);return}const i=lose.indexOf(p.lk);if(i>=0)lose.splice(i,1);W.removeRigidBody(p.lk.rb)}}
+function raus(p){const k=p.kp;if(p.st===0){p.bau.dreckig=true}else if(p.st===1&&k.verbund){k.t.splice(k.t.indexOf(p),1);k.dreckig=true}else if(p.st===2){if(p.lk.liegt){haldeRaus(p.lk);return}if(p.lk.faellt){fallRaus(p.lk);return}const i=lose.indexOf(p.lk);if(i>=0)lose.splice(i,1);W.removeRigidBody(p.lk.rb)}}
 function glasBruch(p){if(p.st===3)return;p.bau.beruehrt=1;const q=lage(p,V());raus(p);kollWeg(p);p.st=3;p.pool.weg(p.s);fx.splitter(q,7,'glas',4,Math.max(p.h.x,p.h.z)*.7);fx.klirr(q)}
 // Verbund entlang einer Ebene reißen lassen
 function riss(k,o,n){const s=p=>(p.lp.x-o.x)*n.x+(p.lp.y-o.y)*n.y+(p.lp.z-o.z)*n.z;let z=0;for(const p of k.t){const a=s(p)>0;for(let i=p.b.length-1;i>=0;i--){const q=p.b[i];if(q.kp===k&&!q.glas&&!p.glas&&s(q)>0!==a){p.b.splice(i,1);z++;if(z%6==0){fx.staub(lage(p,V()),p.mat,.9);fx.splitter(lage(p,V()),4,p.mat,4)}}}}if(z){k.dreckig=true;fx.grollen(k.p1,2)}return z}
@@ -134,7 +139,7 @@ function sturzAn(k,bau){k.t0=k.t.length;k.m0=0;let u=1e9,o=-1e9,x0=1e9,x1=-1e9,z
   Object.assign(k,{sturz:1,sb:bau,grund:g,fr:f,H0:o-g,fuss:[(x0+x1)/2,(z0+z1)/2,(x1-x0)/2+1,(z1-z0)/2+1],zm:0,fm:0,ph:0,stock_:(o-u)/3.4});for(const p of bau.t)if(p.st===0&&!p.grund&&p.k)p.k.setCollisionGroups(GS_)}
 function sturzAus(k,klemmt){if(!k.sturz)return;k.sturz=0;for(const p of k.t)p.k?.setCollisionGroups(klemmt?GD_:GA_)}
 // Zerdrücktes Material landet im wachsenden Haufen, statt einzeln berechnet zu werden
-function verschuetten(p,k){raus(p);kollWeg(p);gezaehlt(p);if(p.dinge)for(const d of p.dinge.slice())Math.random()<.06?frei(d,V()):kaputt(d,V(),true);p.st=3;p.pool.weg(p.s);for(const e of p.ex)e.pool.weg(e.s);p.ex=[];const [cx,cz,a,b]=k.fuss,n=p.m>1500?2:1;for(let i=0;i<n;i++){let u=rnd(-1,1),v=rnd(-1,1);u*=1.22+.25*Math.random();v*=1.22+.25*Math.random();const d=Math.min(1,Math.max(Math.abs(u),Math.abs(v))/1.45),y=k.grund+k.ph*(1-d*d)*rnd(.72,1.02)+.12,l=lose.length;const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(1.57+rnd(-.55,.55),rnd(-.5,.5),rnd(6.28)));scherbe(p.mat,V(cx+u*a,y,cz+v*b),q,V(rnd(.7,2.1),rnd(.5,1.4),Math.min(.42,Math.max(.12,Math.min(p.gr.x,p.gr.y,p.gr.z)))),V(),p.bau);if(lose.length>l)ablegen(lose[lose.length-1],lose.length-1)}}
+function verschuetten(p,k){raus(p);kollWeg(p);gezaehlt(p);if(p.dinge)for(const d of p.dinge.slice())Math.random()<.06?frei(d,V()):kaputt(d,V(),true);p.st=3;p.pool.weg(p.s);for(const e of p.ex)e.pool.weg(e.s);p.ex=[];const [cx,cz,a,b]=k.fuss,n=p.m>1500?2:1;for(let i=0;i<n;i++){let u=rnd(-1,1),v=rnd(-1,1);u*=1.22+.25*Math.random();v*=1.22+.25*Math.random();const d=Math.min(1,Math.max(Math.abs(u),Math.abs(v))/1.45),y=k.grund+k.ph*(1-d*d)*rnd(.72,1.02)+.12,l=0;const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(1.57+rnd(-.55,.55),rnd(-.5,.5),rnd(6.28)));scherbe(p.mat,V(cx+u*a,y,cz+v*b),q,V(rnd(.7,2.1),rnd(.5,1.4),Math.min(.42,Math.max(.12,Math.min(p.gr.x,p.gr.y,p.gr.z)))),V(),p.bau,1)}}
 function stockStaub(k,l){const V0=Math.min(1.6,Math.abs(k.vl.y)/12);fx.grollen(k.p1,4);fx.einsturz(k.p1,.5+Math.min(1.1,l.length/40)+V0*.3);const [cx,cz,a,b]=k.fuss,y=k.fr+1.2,mat=wahl(l).mat;fx.walze(V(cx,y,cz),mat,Math.max(4,Math.sqrt(a*b)*1.1),.5+V0);for(let i=0;i<10;i++){const s=i%4,t=rnd(-1,1),q=V(cx+(s==0?a:s==1?-a:t*a),y+rnd(1.5),cz+(s==2?b:s==3?-b:t*b)),d=V(s==0?1:s==1?-1:rnd(-.4,.4),0,s==2?1:s==3?-1:rnd(-.4,.4)).normalize();fx.ausblasen(q,d,mat);fx.dreck(q,mat,9000)}}
 function sturz(k){const r=k.rb.rotation(),c=k.rb.translation(),yx=2*(r.x*r.y+r.w*r.z),yy=1-2*(r.x*r.x+r.z*r.z),yz=2*(r.y*r.z-r.w*r.x),v=k.rb.linvel().y;
   if(yy<.70||k.t.length<16)return sturzAus(k);const vor=Math.max(0,-v)*PH.dt*1.7+.10,m=k.rb.mass();
@@ -171,37 +176,67 @@ function stauchen(k,f){if(k.sturz)return;if(k.t.length<14||k.stau?.length||k.alt
 // Teil als eigener Körper
 function einzeln(p,basis,stoss){if(p.st===3)return;const q=lage(p,V()),r=lageQ(p),b=basis||(p.st===1?p.kp:null),v=istK(b)?geschw(b,q):V(),w=istK(b)?b.vw.clone():V();if(stoss)v.add(stoss);
   if(p.st!==2){raus(p);kollWeg(p)}else return;
-  gezaehlt(p);dingeLos(p,v);const rb=W.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(q.x,q.y,q.z).setRotation(r).setLinvel(v.x,v.y,v.z).setAngvel({x:w.x+rnd(-1,1),y:w.y+rnd(-1,1),z:w.z+rnd(-1,1)}).setLinearDamping(.03).setAngularDamping(.15));
+  gezaehlt(p);dingeLos(p,v);if(lose.length-scherbN>GRENZE.lose*GRENZE.eng){const k={rb:null,teil:p,p0:q.clone(),q0:r.clone(),p1:q.clone(),q1:r.clone(),alter:0,vl:v.clone(),vw:w.add(V(rnd(-1,1),rnd(-1,1),rnd(-1,1))),gr:p.gr,pool:p.pool,s:p.s,bau:p.bau,mat:p.mat};p.st=2;p.kp=p.lk=k;p.lp=V();p.lq=new THREE.Quaternion();p.pool.hell(p.s);fallEin(k);return}const rb=W.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(q.x,q.y,q.z).setRotation(r).setLinvel(v.x,v.y,v.z).setAngvel({x:w.x+rnd(-1,1),y:w.y+rnd(-1,1),z:w.z+rnd(-1,1)}).setLinearDamping(.03).setAngularDamping(.15));
   const k={rb,teil:p,p0:q.clone(),q0:r.clone(),p1:q.clone(),q1:r.clone(),alter:0,vl:v.clone(),vw:w,gr:p.gr,pool:p.pool,s:p.s};p.st=2;p.kp=k;p.lk=k;p.lp=V();p.lq=new THREE.Quaternion();dynKoll(p,rb,p.lp,p.lq);p.k.setCollisionGroups(GD_);p.k.setContactForceEventThreshold(Math.min(FEST[p.mat]*.5,Math.max(4e4,p.m*60)));k.bau=p.bau;k.mat=p.mat;p.pool.hell(p.s);lose.push(k)}
 // Teil zerspringt in Bruchstücke
 let scherbN=0;export const GRENZE={scherben:420,lose:260,lager:12000,eng:1,strahl:0};
 // ---------- Schutthalde: zur Ruhe gekommene Trümmer bleiben liegen. Sie werden fest, bis etwas sie anstößt oder der Halt darunter verschwindet ----------
 // Rechenlast bestimmt, wie viele Stücke gleichzeitig in Bewegung sein dürfen. Es verschwindet nichts, Stücke werden nur früher fest
-export function engpass(ms){const z=ms>8?Math.max(.3,8/ms):1;GRENZE.eng+=(z-GRENZE.eng)*(z<GRENZE.eng?.10:.01)}
+export function engpass(ms){const z=ms>7?Math.max(.16,7/ms):1;GRENZE.eng+=(z-GRENZE.eng)*(z<GRENZE.eng?.16:.01)}
 const lager=new Map(),halde=[];let haldeN=0,pruefI=0;export const HALDE={n:()=>haldeN,liste:halde};const LZ=5,lk=(x,z)=>Math.floor(x/LZ)*8192+Math.floor(z/LZ);
-function ablegen(k,i){if(i===undefined)i=lose.indexOf(k);if(i>=0)lose.splice(i,1);if(k.sch)scherbN--;k.liegt=true;const g=Math.max(k.gr.x,k.gr.y,k.gr.z);k.gz=g;k.vl.set(0,0,0);k.vw.set(0,0,0);k.ruht=true;if(k.sch)koll.delete(k.ch);else if(k.teil.k)koll.delete(k.teil.k.handle);W.removeRigidBody(k.rb);k.rb=null;k.fk=null;if(g>=.42){const h=k.teil?hk(k.teil.h,.96):[k.gr.x*.4,k.gr.y*.4,Math.max(.04,k.gr.z*.47)];k.fk=W.createCollider(R.ColliderDesc.cuboid(...h).setTranslation(k.p1.x,k.p1.y,k.p1.z).setRotation(k.q1).setFriction(.85).setCollisionGroups(GD_));koll.set(k.fk.handle,k.teil?{teil:k.teil}:{lose:k})}if(k.teil)k.teil.k=k.fk;
+function ablegen(k,i){if(k.rb){if(i===undefined)i=lose.indexOf(k);if(i>=0)lose.splice(i,1);if(k.sch)scherbN--;if(k.sch)koll.delete(k.ch);else if(k.teil.k)koll.delete(k.teil.k.handle);W.removeRigidBody(k.rb);k.rb=null}k.liegt=true;k.faellt=false;k.he=hochMass(k.hb||(k.hb=halb(k)),k.q1);const g=Math.max(k.gr.x,k.gr.y,k.gr.z);k.gz=g;k.vl.set(0,0,0);k.vw.set(0,0,0);k.ruht=true;k.fk=null;if(g>=.42&&k.p1.distanceToSquared(cam.position)<8100){const h=k.teil?hk(k.teil.h,.96):[k.gr.x*.4,k.gr.y*.4,Math.max(.04,k.gr.z*.47)];k.fk=W.createCollider(R.ColliderDesc.cuboid(...h).setTranslation(k.p1.x,k.p1.y,k.p1.z).setRotation(k.q1).setFriction(.85).setCollisionGroups(GD_));koll.set(k.fk.handle,k.teil?{teil:k.teil}:{lose:k})}if(k.teil)k.teil.k=k.fk;
   k.p0.copy(k.p1);k.q0.copy(k.q1);k.pool.set(k.s,k.p1,k.q1,k.gr);if(k.teil)for(const e of k.teil.ex)e.pool.set(e.s,P2.copy(e.lp).applyQuaternion(k.q1).add(k.p1),k.q1,e.gr);
   k.lz=lk(k.p1.x,k.p1.z);let a=lager.get(k.lz);if(!a)lager.set(k.lz,a=new Set());a.add(k);k.hi=halde.length;halde.push(k);haldeN++;
   // Erst wenn wirklich sehr viel liegt, verschwindet das am weitesten entfernte Stück
   if(haldeN>GRENZE.lager){let w=null,wd=-1;for(let j=0;j<60;j++){const q=halde[Math.floor(Math.random()*halde.length)],d=q.p1.distanceToSquared(cam.position);if(d>wd){wd=d;w=q}}if(w)haldeWeg(w)}}
-function haldeRaus(k){if(k.fk){koll.delete(k.fk.handle);W.removeCollider(k.fk,false);k.fk=null}if(k.teil)k.teil.k=null;lager.get(k.lz)?.delete(k);const e=halde.pop();if(e!==k){halde[k.hi]=e;e.hi=k.hi}haldeN--;k.liegt=false}
-function haldeWeg(k){haldeRaus(k);if(k.teil){const p=k.teil;p.st=3;for(const e of p.ex)e.pool.weg(e.s);p.ex=[]}k.pool.weg(k.s)}
+function haldeRaus(k){if(k.gz>=.42&&!k.wegw)stuetzWeg(k.p1,k.gz*.5);if(k.fk){koll.delete(k.fk.handle);W.removeCollider(k.fk,false);k.fk=null}if(k.teil)k.teil.k=null;lager.get(k.lz)?.delete(k);const e=halde.pop();if(e!==k){halde[k.hi]=e;e.hi=k.hi}haldeN--;k.liegt=false}
+function haldeWeg(k){k.wegw=1;haldeRaus(k);if(k.teil){const p=k.teil;p.st=3;for(const e of p.ex)e.pool.weg(e.s);p.ex=[]}k.pool.weg(k.s)}
 function aufwecken(k){haldeRaus(k);k.rb=W.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(k.p1.x,k.p1.y,k.p1.z).setRotation(k.q1).setLinearDamping(.05).setAngularDamping(k.sch?.3:.15));if(k.sch)schKoll(k);else{dynKoll(k.teil,k.rb,k.teil.lp,k.teil.lq);k.teil.k.setContactForceEventThreshold(Math.min(FEST[k.mat]*.5,Math.max(4e4,k.teil.m*60)))}k.alter=5.1;k.ruht=false;k.vs=0;lose.push(k);if(k.sch)scherbN++}
-export function haldeNah(p,r,f){for(let x=Math.floor((p.x-r)/LZ);x<=Math.floor((p.x+r)/LZ);x++)for(let z=Math.floor((p.z-r)/LZ);z<=Math.floor((p.z+r)/LZ);z++){const a=lager.get(x*8192+z);if(a)for(const k of a)if(k.p1.distanceToSquared(p)<r*r)f(k)}}
+export function haldeNah(p,r,f,rz){if(rz){for(let x=Math.floor((p.x-rz)/LZ);x<=Math.floor((p.x+rz)/LZ);x++)for(let z=Math.floor((p.z-rz)/LZ);z<=Math.floor((p.z+rz)/LZ);z++){const a=lager.get(x*8192+z);if(a)for(const k of a)f(k)}return}for(let x=Math.floor((p.x-r)/LZ);x<=Math.floor((p.x+r)/LZ);x++)for(let z=Math.floor((p.z-r)/LZ);z<=Math.floor((p.z+r)/LZ);z++){const a=lager.get(x*8192+z);if(a)for(const k of a)if(k.p1.distanceToSquared(p)<r*r)f(k)}}
 // Nach Druck oder Stoß wieder lose machen, höchstens n Stück
-export function haldeLos(p,r,n=90){if(n>20)n=Math.round(n*(.25+.75*GRENZE.eng));const l=[];haldeNah(p,r,k=>l.push(k));if(l.length>n){l.sort((a,b)=>a.p1.distanceToSquared(p)-b.p1.distanceToSquared(p));l.length=n}for(const k of l)aufwecken(k)}
+export function haldeLos(p,r,n=90){if(n>20)n=Math.round(n*(.25+.75*GRENZE.eng));const l=[];haldeNah(p,r,k=>l.push(k));if(l.length>n){l.sort((a,b)=>a.p1.distanceToSquared(p)-b.p1.distanceToSquared(p));l.length=n}/* Nur so viele werden Starrkörper, wie gerade Platz ist, der Rest fliegt als einfacher Fallkörper */let a=GRENZE.scherben*GRENZE.eng*.9-scherbN,b=GRENZE.lose*GRENZE.eng*.9-(lose.length-scherbN);for(const k of l)if((k.sch?a--:b--)>0&&k.gz>.5)aufwecken(k);else haltWeg(k)}
 // Nur Dinge, die selbst fest liegen, können Schutt tragen, kein fallender Block
 const traegt=c=>{const e=koll.get(c.handle),t=e?.teil;return !(t?.st===1||t?.st===2&&!t.lk?.liegt||e?.lose&&!e.lose.liegt||e?.obj?.vl&&!e.obj.fest)};
 let hu=0;let fernI=0;const fkAn=k=>{if(k.fk||k.gz<.42)return;const h=k.teil?hk(k.teil.h,.96):[k.gr.x*.4,k.gr.y*.4,Math.max(.04,k.gr.z*.47)];k.fk=W.createCollider(R.ColliderDesc.cuboid(...h).setTranslation(k.p1.x,k.p1.y,k.p1.z).setRotation(k.q1).setFriction(.85).setCollisionGroups(GD_));koll.set(k.fk.handle,k.teil?{teil:k.teil}:{lose:k});if(k.teil)k.teil.k=k.fk};
 export const haldeAn=(p,r)=>haldeNah(p,r,fkAn);
-function haldeFern(){const n=Math.min(halde.length,Math.max(260,halde.length>>5)),akt=[];for(const l of[verb,lose])for(const k of l)if(k.rb&&!k.ruht&&akt.length<60)akt.push(k.p1);for(const o of beweg)if(o.rb&&!o.schl&&o.vl.lengthSq()>1&&akt.length<120)akt.push(o.p1);for(let i=0;i<n;i++){const k=halde[fernI++%halde.length],d=k.p1.distanceToSquared(cam.position);let nah=d<6400;if(!nah&&(k.fk?d<9e4:true))for(const a of akt)if((a.x-k.p1.x)**2+(a.z-k.p1.z)**2<196){nah=true;break}if(nah)fkAn(k);else if(k.fk&&d>10000){koll.delete(k.fk.handle);W.removeCollider(k.fk,false);k.fk=null;if(k.teil)k.teil.k=null}}}
-function haldeSchritt(){hu-=PH.dt;if(PH.nach===false)return;if(halde.length)haldeFern();if(hu<=0){hu=.1;for(const l of[objekte,verb])for(const o of l){if(!o.rb||o.sturz||!o.vl||o.vl.lengthSq()<(o.verbund?9:2.2)||o.verkehr)continue;const r=o.verbund?3.5:(o.t?.h?o.t.h[2]:o.rad||1)+.9;haldeLos(o.p1,r,4+Math.round(16*GRENZE.eng))}
-    // Reihum prüfen, ob unter einem Stück noch etwas ist
-    for(let i=0;i<40&&halde.length;i++){const k=halde[pruefI++%halde.length];if(!k||k.p1.distanceToSquared(cam.position)>22500)continue;const h=W.castRay(new R.Ray(k.p1,{x:0,y:-1,z:0}),k.gz*.75+.55,true,undefined,undefined,k.fk||undefined,undefined,traegt);if(!h)aufwecken(k)}}
-  // Zu viele bewegte Stücke: das am längsten liegende fest machen, nie löschen
-  for(const [n,g,s] of[[scherbN,GRENZE.scherben*GRENZE.eng,true],[lose.length-scherbN,GRENZE.lose*GRENZE.eng,false]])if(n>g){let zu=n-g;for(let i=0;i<lose.length&&zu>0;i++){const k=lose[i];if(!!k.sch!==s)continue;if(k.ruht||k.vl.lengthSq()<.35&&k.alter>.8&&W.castRay(new R.Ray(k.p1,{x:0,y:-1,z:0}),Math.max(k.gr.x,k.gr.y,k.gr.z)*.6+.3,true,undefined,undefined,undefined,k.rb,traegt)){ablegen(k,i);i--;zu--}}for(let z=Math.min(16,Math.ceil((n-g*1.5)/8));z>0;z--){const i=lose.findIndex(k=>!!k.sch===s&&k.alter>1.5);if(i<0)break;auflegen(lose[i],i)}}}
-// Notlösung bei Überlast: Stück gleich auf den Boden darunter setzen
-function auflegen(k,i){const h=W.castRay(new R.Ray(k.p1,{x:0,y:-1,z:0}),60,true,undefined,undefined,undefined,k.rb,c=>!koll.get(c.handle)?.lose&&traegt(c));const m=Math.min(k.gr.x,k.gr.y,k.gr.z)*.4;if(h)k.p1.y-=Math.max(0,(h.timeOfImpact??h.toi)-m);k.rb.setTranslation(k.p1,false);ablegen(k,i)}
+function haldeFern(){const n=Math.min(halde.length,Math.max(1600,halde.length>>2)),akt=[];for(const l of[verb,lose])for(const k of l)if(k.rb&&!k.ruht&&akt.length<60)akt.push(k.p1);for(const o of beweg)if(o.rb&&!o.schl&&o.vl.lengthSq()>1&&akt.length<120)akt.push(o.p1);for(let i=0;i<n;i++){const k=halde[fernI++%halde.length],d=k.p1.distanceToSquared(cam.position);let nah=d<6400;if(!nah&&(k.fk?d<9e4:true))for(const a of akt)if((a.x-k.p1.x)**2+(a.z-k.p1.z)**2<196){nah=true;break}if(nah){k.fw=0;fkAn(k)}else if(k.fk&&d>10000&&(k.fw=(k.fw||0)+1)>8){k.fw=0;koll.delete(k.fk.handle);W.removeCollider(k.fk,false);k.fk=null;if(k.teil)k.teil.k=null}}}
+function haldeSchritt(){hu-=PH.dt;if(PH.nach===false)return;if(halde.length&&TKT.an)haldeFern();if(hu<=0){hu=.1;for(const l of[objekte,verb])for(const o of l){if(!o.rb||o.sturz||!o.vl||o.vl.lengthSq()<(o.verbund?9:2.2)||o.verkehr)continue;const r=o.verbund?3.5:(o.t?.h?o.t.h[2]:o.rad||1)+.9;haldeLos(o.p1,r,4+Math.round(16*GRENZE.eng))}}
+  // Fehlt irgendwo ein Halt, werden zuerst die Stücke darüber geprüft, danach reihum der Rest
+  if(!TKT.an)return;
+  if(halde.length){for(let i=0;i<80&&stuetz.length;i++){const w=stuetz.pop();haldeNah(w,w.w+1.6,k=>{if(!k.pz&&k.p1.y>w.y-.35){k.pz=1;pruefL.push(k)}})}
+    let n=0;while(pruefL.length&&n<260){const k=pruefL.pop();k.pz=0;if(!k.liegt)continue;n++;if(!gestuetzt(k))haltWeg(k)}
+    for(let i=0;i<220&&halde.length;i++){const k=halde[pruefI++%halde.length];if(k&&!gestuetzt(k))haltWeg(k)}}else stuetz.length=0;
+  // Zu viele Starrkörper: die ältesten rechnen ab jetzt als einfache Fallkörper weiter. Kein Stück bleibt in der Luft stehen oder springt
+  for(const [n,g,s] of[[scherbN,GRENZE.scherben*GRENZE.eng,true],[lose.length-scherbN,GRENZE.lose*GRENZE.eng,false]])if(n>g){let zu=Math.min(220,Math.ceil(n-g));for(let i=0;i<lose.length&&zu>0;i++){const k=lose[i];if(!!k.sch!==s||k.alter<.25)continue;zu--;if((k.ruht||k.vl.lengthSq()<.35&&k.alter>.8)&&untergrund(k,.6,.3))ablegen(k,i);else fallAn(k,i);i--}}}
+const untergrund=(k,a,b)=>W.castRay(new R.Ray(k.p1,{x:0,y:-1,z:0}),Math.max(k.gr.x,k.gr.y,k.gr.z)*a+b,true,undefined,undefined,undefined,k.rb||undefined,traegt);
+// ---------- Halt der liegenden Stücke ----------
+const stuetz=[],pruefL=[];
+export function stuetzWeg(p,w){if(haldeN&&stuetz.length<3000)stuetz.push({x:p.x,y:p.y,z:p.z,w,distanceToSquared:null})}
+function gestuetzt(k){const p=k.p1,r=k.gz*.5,he=k.he;if(p.y-fx.FX.hoehe(p.x,p.z)<he+.4)return true;if(W.castRay(new R.Ray(p,{x:0,y:-1,z:0}),he+.35,true,undefined,undefined,k.fk||undefined,undefined,traegt))return true;
+  // Kleine und ferne Stücke haben keinen Stoßkörper: dann zählt, ob ein tieferes Stück darunter liegt
+  for(let x=Math.floor((p.x-2)/LZ);x<=Math.floor((p.x+2)/LZ);x++)for(let z=Math.floor((p.z-2)/LZ);z<=Math.floor((p.z+2)/LZ);z++){const a=lager.get(x*8192+z);if(a)for(const o of a){if(o===k)continue;const dy=p.y-o.p1.y,w=r+o.gz*.5;if(dy>.02&&dy<he+o.he+.25&&(o.p1.x-p.x)**2+(o.p1.z-p.z)**2<w*w)return true}}
+  // Ein ruhendes Haus rechnet nur mit einem Kasten. Was auf seinem Dach liegt, liegt höher als dieser Kasten und bleibt dort
+  return !!W.castRay(new R.Ray(p,{x:0,y:-1,z:0}),14,true,undefined,undefined,undefined,undefined,istHaus)}
+const istHaus=c=>!!koll.get(c.handle)?.haus;
+function haltWeg(k){haldeRaus(k);k.vl.set(0,0,0);k.vw.set(rnd(-.7,.7),0,rnd(-.7,.7));fallEin(k)}
+// ---------- Einfache Fallkörper: Schwerkraft, Drehung, Aufprall auf Boden, Wände und Schutt, aber keine Stöße untereinander. Kostet einen Bruchteil eines Starrkörpers ----------
+const fall=[];export const FALL={l:fall};
+function fallEin(k){k.faellt=true;k.liegt=false;k.ruht=false;k.rb=null;k.gz=Math.max(k.gr.x,k.gr.y,k.gr.z);k.yb=null;k.wn=0;k.hops=0;k.legt=0;if(k.teil)k.teil.k=null;fall.push(k)}
+function fallRaus(k){const i=fall.indexOf(k);if(i>=0)fall.splice(i,1);k.faellt=false}
+function fallAn(k,i){lose.splice(i,1);if(k.sch){scherbN--;koll.delete(k.ch)}else if(k.teil.k)koll.delete(k.teil.k.handle);const v=k.rb.linvel(),w=k.rb.angvel();k.vl.set(v.x,v.y,v.z);k.vw.set(w.x,w.y,w.z);W.removeRigidBody(k.rb);fallEin(k)}
+const halb=k=>[k.gr.x*(k.teil?.48:.4),k.gr.y*(k.teil?.48:.4),Math.max(.04,k.gr.z*(k.teil?.48:.47))],_n=V(),_a=V(),_fq=new THREE.Quaternion();
+const hochMass=(h,q)=>Math.abs(2*(q.x*q.y+q.w*q.z))*h[0]+Math.abs(1-2*(q.x*q.x+q.z*q.z))*h[1]+Math.abs(2*(q.y*q.z-q.w*q.x))*h[2];
+function boden(k){const p=k.p1,h=W.castRayAndGetNormal(new R.Ray({x:p.x,y:p.y+.12,z:p.z},{x:0,y:-1,z:0}),Math.max(2,p.y+.2-fx.FX.hoehe(p.x,p.z)),true,undefined,undefined,undefined,undefined,traegt),g=fx.FX.hoehe(p.x,p.z);k.yb=g;k.bn=k.bn||V();k.bn.set(0,1,0);if(h){const y=p.y+.12-(h.timeOfImpact??h.toi);if(y>g){k.yb=y;if(h.normal.y>.6)k.bn.set(h.normal.x,h.normal.y,h.normal.z)}}k.bx=p.x;k.bz_=p.z;k.bt=k.alter}
+function fallSchritt(){const dt=PH.dt;for(let i=fall.length-1;i>=0;i--){const k=fall[i],p=k.p1,v=k.vl;k.p0.copy(p);k.q0.copy(k.q1);k.alter+=dt;
+    if(k.legt>0){const z=Math.min(1,dt/k.legt);k.q1.slerp(k.qz,z);p.y+=(k.yz-p.y)*z;p.x+=v.x*dt*.4;p.z+=v.z*dt*.4;v.multiplyScalar(1-Math.min(1,dt*6));k.legt-=dt;if(k.legt<=0){k.fertigL=1;k.legt=0}continue}
+    if(k.fertigL){k.fertigL=0;fall.splice(i,1);ablegen(k);continue}
+    v.y-=9.81*dt;const q2=v.lengthSq();if(q2>1600)v.multiplyScalar(40/Math.sqrt(q2));
+    const vh=Math.hypot(v.x,v.z);if(vh>2.5&&--k.wn<=0){const l=vh*dt*8+k.gz*.3,h=W.castRayAndGetNormal(new R.Ray(p,{x:v.x/vh,y:0,z:v.z/vh}),l,true,undefined,undefined,undefined,undefined,traegt);k.wn=7;if(h){const t=(h.timeOfImpact??h.toi)-k.gz*.3;if(t>vh*dt*1.2)k.wn=Math.max(1,Math.floor(t/(vh*dt)));else{const n=h.normal,d=v.x*n.x+v.z*n.z;if(d<0){v.x-=1.25*d*n.x;v.z-=1.25*d*n.z}v.x*=.7;v.z*=.7;k.vw.multiplyScalar(.7);k.wn=1}}}
+    p.addScaledVector(v,dt);const w=k.vw.length();if(w>.01){_fq.setFromAxisAngle(_a.copy(k.vw).divideScalar(w),Math.min(1.2,w*dt));k.q1.premultiply(_fq).normalize()}
+    if(k.yb===null||(p.x-k.bx)**2+(p.z-k.bz_)**2>(p.y-k.yb>5?12:p.y-k.yb>2?2:.5))boden(k);const h=k.hb||(k.hb=halb(k)),e=hochMass(h,k.q1);if(p.y-e>k.yb)continue;if(k.alter-k.bt>.05){boden(k);if(p.y-e>k.yb)continue}
+    const vy=-v.y,m=k.m||k.teil?.m||0;if(vy>9&&m>500&&!k.hops)fx.dreck(p,k.mat||'beton',m*.5);if(vy>3.2&&k.hops++<2){p.y=Math.max(p.y,k.yb+e);v.y=vy*.2;v.x*=.6;v.z*=.6;k.vw.multiplyScalar(.6);continue}
+    // Auf die flachste Seite legen
+    const a=h[0]<=h[1]&&h[0]<=h[2]?0:h[1]<=h[2]?1:2;_a.set(a===0?1:0,a===1?1:0,a===2?1:0).applyQuaternion(k.q1);_n.copy(k.bn);if(_a.dot(_n)<0)_n.negate();k.qz=new THREE.Quaternion().setFromUnitVectors(_a,_n).multiply(k.q1);const kipp=rnd(.02,.16);k.qz.premultiply(_fq.setFromAxisAngle(_a.set(rnd(-1,1),0,rnd(-1,1)).normalize(),kipp));k.yz=k.yb+h[a]+kipp*k.gz*.2;k.legt=.16+Math.min(.2,k.gz*.06);v.y=0}}
 export function zerbrechen(p,stoss,von){if(p.st===3)return;if(p.glas)return glasBruch(p);const q=lage(p,V()),r=lageQ(p),b=p.st>0?p.kp:null,v0=istK(b)?geschw(b,q):V();raus(p);if(p.st!==2)kollWeg(p);else{koll.delete(p.k?.handle);p.k=null}gezaehlt(p);dingeLos(p,v0);p.st=3;p.pool.weg(p.s);for(const e of p.ex)e.pool.weg(e.s);p.ex=[];
   if(!von)fx.dreck(q,p.mat,p.m*.9);else fx.dreck(q,p.mat,p.m*.45);fx.staub(q,p.mat,Math.min(1.7,.7+p.m/4000));fx.splitter(q,5,p.mat,5,p.h.x);
   const d=[['x',p.gr.x],['y',p.gr.y],['z',p.gr.z]].sort((a,b)=>b[1]-a[1]),[A,B,C]=d,ziel=p.m>2500?1.15:.85;let na=Math.min(3,Math.max(1,Math.round(A[1]/ziel))),nb=Math.min(2,Math.max(1,Math.round(B[1]/ziel)));if(scherbN>GRENZE.scherben*GRENZE.eng*.8){na=Math.min(na,2);nb=1}
@@ -209,26 +244,30 @@ export function zerbrechen(p,stoss,von){if(p.st===3)return;if(p.glas)return glas
   for(let i=0;i<na;i++)for(let j=0;j<nb;j++){const sa=A[1]/na*rnd(.8,1),sb=B[1]/nb*rnd(.8,1),sc=C[1]*rnd(.8,1),o=V((i+.5)/na*A[1]-A[1]/2,(j+.5)/nb*B[1]-B[1]/2,0).applyQuaternion(wq).add(q);
     const v=v0.clone();if(von){const x=o.clone().sub(von),l=x.length()+.4;v.addScaledVector(x,stoss/l*rnd(.5,1.2));v.y+=stoss*.18}else v.add(V(rnd(-1.4,1.4),rnd(-.5,1),rnd(-1.4,1.4)));
     scherbe(p.mat,o,wq,V(sa,sb,sc),v,p.bau)}}
-export function scherbe(mat,o,q,gr,v,bau){if(scherbN>=GRENZE.scherben*(.6+GRENZE.eng)){const i=lose.findIndex(k=>k.sch);if(i>=0)auflegen(lose[i],i)}
+export function scherbe(mat,o,q,gr,v,bau,liegt){
   const ty=Math.random()<.18&&gr.z>.25?3:Math.floor(rnd(3)),po=scherben[mat][ty],s=po.neu(farbe.setScalar(rnd(.82,1.02)),V(rnd(9),rnd(9),rnd(9)),[0,0,0,1]);if(s<0)return;
+  if(liegt||scherbN>=GRENZE.scherben*GRENZE.eng||GRENZE.eng<.75&&Math.max(gr.x,gr.y,gr.z)<.62){const k={rb:null,sch:true,bau,mat,p0:o.clone(),q0:q.clone(),p1:o.clone(),q1:q.clone(),alter:0,vl:v,vw:V(rnd(-3,3),rnd(-3,3),rnd(-3,3)),gr,pool:po,s,m:gr.x*gr.y*gr.z*DICHTE[mat]};if(liegt)ablegen(k);else fallEin(k);return}
   const rb=W.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(o.x,o.y,o.z).setRotation(q).setLinvel(v.x,v.y,v.z).setAngvel({x:rnd(-3,3),y:rnd(-3,3),z:rnd(-3,3)}).setLinearDamping(.05).setAngularDamping(.3));
   const k={rb,sch:true,bau,mat,p0:o.clone(),q0:q.clone(),p1:o.clone(),q1:q.clone(),alter:0,vl:v,vw:V(),gr,pool:po,s,m:gr.x*gr.y*gr.z*DICHTE[mat]};schKoll(k);lose.push(k);scherbN++}
-function schKoll(k){const gr=k.gr,mm=k.m,c0=R.ColliderDesc.cuboid(gr.x*.4,gr.y*.4,Math.max(.04,gr.z*.47)).setDensity(DICHTE[k.mat]).setFriction(.85).setCollisionGroups(Math.max(gr.x,gr.y,gr.z)<.62?GK_:GD_);if(mm>9)c0.setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(Math.max(5e3,mm*110));const c=W.createCollider(c0,k.rb);koll.set(c.handle,{lose:k});k.ch=c.handle}
+function schKoll(k){const gr=k.gr,mm=k.m,c0=R.ColliderDesc.cuboid(gr.x*.4,gr.y*.4,Math.max(.04,gr.z*.47)).setDensity(DICHTE[k.mat]).setFriction(.85).setCollisionGroups(Math.max(gr.x,gr.y,gr.z)<(GRENZE.eng<.7?1.05:.62)?GK_:GD_);if(mm>9)c0.setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(Math.max(5e3,mm*110));const c=W.createCollider(c0,k.rb);koll.set(c.handle,{lose:k});k.ch=c.handle}
 function loseWeg(i){const k=lose[i];lose.splice(i,1);if(k.sch){scherbN--;koll.delete(k.ch)}else{const p=k.teil;p.st=3;if(p.k)koll.delete(p.k.handle);p.k=null;for(const e of p.ex)e.pool.weg(e.s);p.ex=[]}k.pool.weg(k.s);W.removeRigidBody(k.rb)}
 export function nullen(){scherbN=0;lager.clear();halde.length=haldeN=0}
 // Teil ohne Aufhebens entfernen, wenn es bei einem Mitspieler schon weg ist
-export function stumm(p){if(p.st===3)return;p.bau.beruehrt=1;raus(p);if(p.st!==2)kollWeg(p);else{koll.delete(p.k?.handle);p.k=null}gezaehlt(p);dingeLos(p,V());p.st=3;p.pool.weg(p.s);for(const e of p.ex)e.pool.weg(e.s);p.ex=[]}
+export function stumm(p){if(p.st===3)return;const w0=WER.w;WER.w=0;try{return stumm_(p)}finally{WER.w=w0}}
+function stumm_(p){p.bau.beruehrt=1;raus(p);if(p.st!==2)kollWeg(p);else{koll.delete(p.k?.handle);p.k=null}gezaehlt(p);dingeLos(p,V());p.st=3;p.pool.weg(p.s);for(const e of p.ex)e.pool.weg(e.s);p.ex=[]}
 
 // ---------- Schaden ----------
-export function schaden(p,s,von,wucht=6){if(p.st===3)return;p.bau.beruehrt=1;p.hp-=s;p.pool.russ(p.s,Math.max(.45,1-s/260));if(p.hp>0)return;if(p.glas)return glasBruch(p);
+export function schaden(p,s,von,wucht=6){if(p.st===3)return;p.bau.beruehrt=1;if(WER.w===1)p.bau.sm=(p.bau.sm||0)+Math.min(s,400);else if(WER.w===0)p.bau.sa=(p.bau.sa||0)+Math.min(s,400);p.hp-=s;p.pool.russ(p.s,Math.max(.45,1-s/260));if(p.hp>0)return;if(p.glas)return glasBruch(p);
   if(p.hp<-LEBEN[p.mat]*.35||Math.random()<.55||lose.length>GRENZE.lose+GRENZE.scherben)zerbrechen(p,wucht,von);else{const v=lage(p,V()).sub(von),l=v.length()+.5;einzeln(p,null,v.multiplyScalar(wucht*.55/l))}}
-export function explosion(p,Rd,P,o={}){const Rg=Rd*2.3,t=[];haldeLos(p,Rd*1.7,160);wecke(p,Rd*1.25);wecken(p,Rg);wachen(p,Rg+2);
+export function explosion(p,Rd,P,o={}){const e=o.eigen;if(WER.w===undefined||o.art==='stampf')return tut(e?(o.art==='stampf'?+(e===PH.ich):+(e.zl===1)):+(o.zl===1),()=>explosion_(p,Rd,P,o));return explosion_(p,Rd,P,o)}
+function explosion_(p,Rd,P,o){const Rg=Rd*2.3,t=[];haldeLos(p,Rd*1.7,160);wecke(p,Rd*1.25);wecken(p,Rg);wachen(p,Rg+2);
   const pr=x=>{if(x.st===3)return;lage(x,_v);const r=x.h.x+x.h.y+x.h.z;if(Math.abs(_v.x-p.x)>Rg+r||Math.abs(_v.y-p.y)>Rg+r||Math.abs(_v.z-p.z)>Rg+r)return;
     let d;if(x.st===0&&x.q.w===1)d=Math.hypot(Math.max(0,Math.abs(_v.x-p.x)-x.h.x),Math.max(0,Math.abs(_v.y-p.y)-x.h.y),Math.max(0,Math.abs(_v.z-p.z)-x.h.z));else d=Math.max(0,_v.distanceTo(p)-Math.min(x.h.x+x.h.z,x.h.y+x.h.z,1.1));
     if(x.glas?d<Rg:d<Rd)t.push([x,d])};
-  for(const b of bauten){const k=b.box;if(!k||p.x<k[0]-Rg||p.x>k[1]+Rg||p.y>k[3]+Rg||p.z<k[4]-Rg||p.z>k[5]+Rg)continue;for(const x of b.t)if(x.st===0)pr(x)}for(const k of verb)for(const x of k.t)pr(x);for(const k of lose)if(k.teil)pr(k.teil);
+  for(const b of bauten){const k=b.box;if(!k||p.x<k[0]-Rg||p.x>k[1]+Rg||p.y>k[3]+Rg||p.z<k[4]-Rg||p.z>k[5]+Rg)continue;for(const x of b.t)if(x.st===0)pr(x)}for(const k of verb)for(const x of k.t)pr(x);for(const k of lose)if(k.teil)pr(k.teil);for(const k of fall)if(k.teil)pr(k.teil);
   t.sort((a,b)=>a[1]-b[1]);const mats={};for(const [x,d] of t){if(x.st===3)continue;const f=1-d/Rd;if(!x.glas)mats[x.mat]=(mats[x.mat]||0)+f;x.glas?glasBruch(x):schaden(x,P*f*f,p,7+P*.028*f)}
-  for(const k of lose.slice()){const c=k.rb.translation(),d=Math.hypot(c.x-p.x,c.y-p.y,c.z-p.z);if(d<Rd*1.7){const f=(1-d/(Rd*1.7))**1.5,m=k.rb.mass(),v=Math.min(24,P*.07*f/(1+m/2600)),l=d+.3;k.rb.applyImpulse({x:(c.x-p.x)/l*v*m,y:((c.y-p.y)/l+.35)*v*m,z:(c.z-p.z)/l*v*m},true);k.rb.applyTorqueImpulse({x:rnd(-1,1)*m*v*.08,y:0,z:rnd(-1,1)*m*v*.08},true)}}
+  for(const k of lose.slice()){const c=k.rb.translation(),d=Math.hypot(c.x-p.x,c.y-p.y,c.z-p.z);if(d<Rd*1.7){const f=(1-d/(Rd*1.7))**1.5,m=k.rb.mass(),v=Math.min(24,P*.07*f/(1+m/2600)),l=d+.3,hy=Math.max(0,Math.min(((c.y-p.y)/l+.35)*v,14-k.rb.linvel().y));k.rb.applyImpulse({x:(c.x-p.x)/l*v*m,y:hy*m,z:(c.z-p.z)/l*v*m},true);k.rb.applyTorqueImpulse({x:rnd(-1,1)*m*v*.08,y:0,z:rnd(-1,1)*m*v*.08},true)}}
+  for(const k of fall){const c=k.p1,d=c.distanceTo(p);if(d<Rd*1.7){const f=(1-d/(Rd*1.7))**1.5,v=Math.min(24,P*.07*f/(1+(k.m||k.teil?.m||0)/2600)),l=d+.3;k.vl.x+=(c.x-p.x)/l*v;k.vl.y=Math.max(k.vl.y,Math.min(k.vl.y+((c.y-p.y)/l+.35)*v,14));k.vl.z+=(c.z-p.z)/l*v;k.legt=0;k.fertigL=0;k.wn=0;k.hops=0}}
   for(const k of verb){const c=k.rb.translation(),d=Math.hypot(c.x-p.x,c.y-p.y,c.z-p.z);if(d<Rd*3){const l=d+1,j=P*2600*(1-d/(Rd*3));k.rb.applyImpulse({x:(c.x-p.x)/l*j,y:(c.y-p.y)/l*j,z:(c.z-p.z)/l*j},true)}}
   for(const ob of objekte.slice()){if(ob.tot&&!ob.rb)continue;const c=ob.rb.translation(),d=Math.max(0,Math.hypot(c.x-p.x,c.y-p.y,c.z-p.z)-(ob.rad||.5));if(d<Rd*1.6&&ob!==o.eigen){const f=1-d/(Rd*1.6);ob.treffer(P*f*f*(o.fz||1),p,f)}}
   STAT.knall?.(p,Rd,P);dingBlast(p,Rd,P);if(P>=90&&wellen.length<7){const f=Math.min(1.35,.72+P/800);wellen.push({p:p.clone(),r:Rg*.8,r0:Rg*.8,R:Math.min(210,Rd*6.2*f),k:Rd/6})}
@@ -251,7 +290,7 @@ export function explosionFern(p,Rd,P,o={}){
 const HALT={beton:.42,stein:.45,treppe:.42,putz:.7,ziegel:.95,blech:.9,dach:1.7,holz:1.6,stoff:1.6,glas:60};let trN=0;const spaet=[];
 function trumm(k,Y){const t=PH.alter;if(!k.rb||t-(k.tz||-9)<.22||trN>=9)return;const v=k.vl,o=Y.obj,p=Y.teil;let v2=v.lengthSq();if(o?.vl)v2=(v.x-o.vl.x)**2+(v.y-o.vl.y)**2+(v.z-o.vl.z)**2;if(v2<30)return;const m=k.m||k.teil?.m||0,E=.5*m*v2;if(p?.glas){if(E<60)return;k.tz=t;trN++;glasBruch(p);return}if(E<3500)return;
   if(o){if(!o.rb||o.tot)return;k.tz=t;trN++;const s=Math.min(260,E/(o.t?.ketten?9000:o.t?.schwer?2600:o.gegner?700:1100));PH.trumm?.(o,s,k.p0,v,k);return}
-  if(p&&p.st===0&&p.bau!==k.bau){k.tz=t;trN++;const s=Math.min(320,E/780*(HALT[p.mat]||.6))*Math.min(1,.25+900/(p.m+200));if(s<4)return;schaden(p,s,k.p0,3+Math.min(9,Math.sqrt(v2)*.35));if(s>30)for(const n of p.b)if(n.st===0&&!n.glas&&n.bau===p.bau)n.hp=Math.max(6,n.hp-s*.12);fx.staub(k.p1,p.mat,.8);fx.splitter(k.p1,5,p.mat,5);fx.krach(k.p1,p.mat)}
+  if(p&&p.st===0&&p.bau!==k.bau){const w=schuld(k.bau);if(w!==undefined&&WER.w===undefined)return tut(w,()=>trumm(k,Y));k.tz=t;trN++;const s=Math.min(320,E/780*(HALT[p.mat]||.6))*Math.min(1,.25+900/(p.m+200));if(s<4)return;schaden(p,s,k.p0,3+Math.min(9,Math.sqrt(v2)*.35));if(s>30)for(const n of p.b)if(n.st===0&&!n.glas&&n.bau===p.bau)n.hp=Math.max(6,n.hp-s*.12);fx.staub(k.p1,p.mat,.8);fx.splitter(k.p1,5,p.mat,5);fx.krach(k.p1,p.mat)}
   else if(Y.haus&&E>9e4&&spaet.length<4&&t-(PH.wz||-9)>.35){k.tz=t;PH.wz=t;spaet.push({p:k.p1.clone(),q:k.p0.clone(),s:Math.min(320,E/780),h:Y.haus})}}
 // Ferne Häuser werden bei einem schweren Einschlag erst richtig aufgebaut und dann getroffen
 function spaetTreffer(){if(!spaet.length)return;const e=spaet.shift();wecke(e.p,1.5);let b=null,bd=4;for(const u of bauten){const q=u.box;if(!q||e.p.x<q[0]-3||e.p.x>q[1]+3||e.p.z<q[4]-3||e.p.z>q[5]+3)continue;for(const x of u.t){if(x.st!==0||x.grund)continue;const d=Math.hypot(Math.max(0,Math.abs(x.p.x-e.p.x)-x.h.x),Math.max(0,Math.abs(x.p.y-e.p.y)-x.h.y),Math.max(0,Math.abs(x.p.z-e.p.z)-x.h.z));if(d<bd){bd=d;b=x}}}if(b)schaden(b,e.s*(HALT[b.mat]||.6),e.q,8)}
@@ -270,12 +309,15 @@ function wellenSchritt(){for(let i=wellen.length-1;i>=0;i--){const w=wellen[i],r
 // ---------- Schritt ----------
 const treff=[];
 const beweg=[];let bewN=-1,bewU=0;
+// Jedes Entfernen eines Körpers lässt Rapier einmal alle 44.000 Stoßkörper durchgehen, gleich ob eins oder hundert. Darum wird nur in jedem sechsten Schritt aufgeräumt, dann aber alles auf einmal
+const TKT={n:0,an:false};
+export function haltPruefen(b){haldeNah({x:(b[0]+b[1])/2,y:0,z:(b[2]+b[3])/2,q:1},1e4,k=>{if(!k.pz){k.pz=1;pruefL.push(k)}},Math.max(b[1]-b[0],b[3]-b[2])/2+1)}
 export function physikSchritt(){
   for(const l of[verb,lose])for(const k of l){if(k.ruht)continue;k.p0.copy(k.p1);k.q0.copy(k.q1);const v=k.rb.linvel(),w=k.rb.angvel();k.vl.set(v.x,v.y,v.z);k.vw.set(w.x,w.y,w.z)}
   // Laternen, Zäune und anderes Festes überspringen: von rund 1.400 Dingen bewegen sich meist unter 50
   if(PH.neuB||objekte.length!==bewN||--bewU<=0){PH.neuB=0;bewU=15;bewN=objekte.length;beweg.length=0;for(const o of objekte)if(o.rb&&!o.rb.isFixed())beweg.push(o)}
   for(const o of beweg)if(o.rb){if(o.schl&&o.rb.isSleeping())continue;o.p0.copy(o.p1);o.q0.copy(o.q1);const v=o.rb.linvel();o.vl.set(v.x,v.y,v.z)}
-  W.timestep=PH.dt;W.step(EQ);treff.length=0;const nf=PH.dt*60;
+  TKT.an=++TKT.n%6===0;fallSchritt();{const n=GRENZE.eng<.45?2:GRENZE.eng<.75?3:4;if(W.numSolverIterations!==n)W.numSolverIterations=n}W.timestep=PH.dt;W.step(EQ);treff.length=0;const nf=PH.dt*60;
   EQ.drainContactForceEvents(e=>{treff.push([e.collider1(),e.collider2(),e.totalForceMagnitude()*nf])});treff.sort((a,b)=>b[2]-a[2]);PH.alter=(PH.alter||0)+PH.dt;if(PH.alter<2.5)treff.length=0; // frisch gebaute Welt erst setzen lassen
   
   trN=0;let budget=26;const gut=new Map(),ram=new Map();wellenSchritt();spaetTreffer();
@@ -283,9 +325,9 @@ export function physikSchritt(){
     for(const X of[A,B]){const b=X?.wald;if(!b)continue;const k=(X===A?B:A),q=k?.obj||k?.teil?.kp;if(q?.vl&&f>2.2e4*b.s){umhauen(b,q.vl.clone().multiplyScalar(.7));hat=true}}
     for(const X of[A,B]){const d=X?.ding;if(!d||d.st===3)continue;const Y=X===A?B:A,k=Y?.obj||Y?.teil?.kp||Y?.lose;if(d.st<2){if(k?.vl&&k.vl.lengthSq()>2){hat=true;const v=k.vl.clone().multiplyScalar(.8);if(f>d.t.hp*900||d.t.o.ohne)kaputt(d,v);else frei(d,v)}}else if(d.alter>.1)dingStoss(d,f)}
     for(const X of[A,B]){const p=X?.teil;if(!p||p.st===3)continue;const Y=X===A?B:A;const F=FEST[p.mat]*(p.st===2?.8:1)*(Y?.obj?.t?.ketten?.16:Y?.obj?.fahrzeug&&Y.obj.vl.lengthSq()>4?Y.obj.t?.schwer||Y.obj.maschine?.6:1.15:1);if(f<F)continue;if(p.st===2&&p.lk.alter<.12)continue;
-      if(budget<=0){halt=true;continue}budget--;hat=true;const ow=p.st===1?p.kp:null;
+      if(budget<=0){halt=true;continue}budget--;hat=true;const ow=p.st===1?p.kp:null,yb=Y?.lose?.bau||Y?.teil?.bau;WER.w=Y?.obj?+(Y.obj===PH.ich||Y.obj.zl===1):yb&&yb!==p.bau?schuld(yb):undefined;
       for(const n of p.b)if(n.st===p.st&&!n.glas)n.hp-=LEBEN[n.mat]*.22;
-      if(p.glas)glasBruch(p);else if(p.st===2||f>F*2.4||Math.random()<.5)zerbrechen(p);else einzeln(p,ow);
+      if(p.glas)glasBruch(p);else if(p.st===2||f>F*2.4||Math.random()<.5)zerbrechen(p);else einzeln(p,ow);WER.w=undefined;
       {const l=p.st===3?p.p:lage(p,V());if(f>3e6&&Math.random()<.5)fx.woge(l,p.mat,Math.min(1.7,.7+f/2e7))}fx.grollen(p.p,1+Math.min(3,f/4e6))}
     for(const X of[A,B]){const k=X?.teil?.kp||X?.obj;if(!k||!k.rb)continue;const g=gut.get(k)||{h:0,n:0,f:0,m:0};if(hat){g.h++;const q=(X===A?B:A)?.teil;if(q)g.m+=q.m||0}if(halt)g.n++;g.f+=f;gut.set(k,g)}}
   for(const [k,g] of gut)if(k.verbund&&k.vl.lengthSq()>5&&verb.includes(k))stauchen(k,g.f);
@@ -293,14 +335,14 @@ export function physikSchritt(){
   for(const [k,g] of gut)if(g.h&&!g.n&&(k.verbund?verb.includes(k):k.fahrzeug)){const M=k.t?.m||2000,z=k.verbund?.8:k.maschine&&k.soll?.93:k.t?.ketten?Math.max(.9,M/(M+g.m*.1)):Math.max(.25,Math.min(.97,M/(M+g.m*.45))),v=k.rb.linvel();const n=k.vl.clone().multiplyScalar(z);if(n.lengthSq()>v.x*v.x+v.y*v.y+v.z*v.z)k.rb.setLinvel(n,true)}
   // Zusammenstöße der Fahrzeuge: Entscheidend ist, wie stark sich ihre Geschwindigkeit in diesem Schritt geändert hat
   for(const [o,e] of ram){if(!o.rb||!o.aufprall||!o.rb.isDynamic())continue;const v=o.rb.linvel(),d=V(v.x-o.vl.x,v.y-o.vl.y+9.81*PH.dt,v.z-o.vl.z),dv=d.length();if(dv<.9)continue;d.divideScalar(dv);let p=null;try{const a=W.getCollider(e.a),b=W.getCollider(e.b);if(a&&b)W.contactPair(a,b,m=>{const n=m.numSolverContacts();if(!n)return;const q=V();for(let i=0;i<n;i++){const c=m.solverContactPoint(i);q.add(_v.set(c.x,c.y,c.z))}q.divideScalar(n);if(!p||q.y>p.y)p=q})}catch{}if(!p){const h=o.t.h,l=d.clone().applyQuaternion(o.q1.clone().invert());p=V(-Math.sign(l.x)*Math.min(h[0],Math.abs(l.x)*h[2]),o.t.hy,-Math.sign(l.z)*Math.min(h[2],Math.abs(l.z)*h[2]*1.4)).applyQuaternion(o.q1).add(o.p1)}o.aufprall(p,d,dv,e.B)}
-  for(let i=verb.length-1;i>=0;i--){const k=verb[i];k.alter+=PH.dt;if(k.rb&&(k.vl.y>9||k.vl.lengthSq()>2300)){const v=k.vl,f=Math.min(1,42/v.length());k.rb.setLinvel({x:v.x*f,y:Math.min(6,v.y*f),z:v.z*f},true)}if(!k.weg&&!k.ruht&&k.rb&&!k.sturz){/* Was fast still liegt oder weit weg ist, darf schlafen */const v2=k.vl.lengthSq();k.rz=v2<.06&&k.vw.lengthSq()<.03?(k.rz||0)+PH.dt:0;if(k.rz>.7||k.alter>5&&k.p1.distanceToSquared(cam.position)>12100&&(v2<4||k.alter>12)){k.rz=0;k.rb.sleep()}}if(!k.weg)verbundLeben(k);if(k.dreckig){k.dreckig=false;verbTeilen(k)}if(!k.weg)holen(k)}
+  for(let i=verb.length-1;i>=0;i--){const k=verb[i];k.alter+=PH.dt;if(k.rb&&(k.vl.y>9||k.vl.lengthSq()>2300)){const v=k.vl,f=Math.min(1,42/v.length());k.rb.setLinvel({x:v.x*f,y:Math.min(6,v.y*f),z:v.z*f},true)}if(!k.weg&&!k.ruht&&k.rb&&!k.sturz){/* Was fast still liegt oder weit weg ist, darf schlafen */const v2=k.vl.lengthSq();k.rz=v2<.06&&k.vw.lengthSq()<.03?(k.rz||0)+PH.dt:0;if(k.rz>.7||k.alter>5&&k.p1.distanceToSquared(cam.position)>12100&&v2<1.5&&Math.abs(k.vl.y)<.5){k.rz=0;k.rb.sleep()}}if(!k.weg)verbundLeben(k);if(k.dreckig){k.dreckig=false;verbTeilen(k)}if(!k.weg)holen(k)}
   for(let i=verb.length-1;i>=0;i--)if(verb[i].weg)verb.splice(i,1);
   for(let i=lose.length-1;i>=0;i--){const k=lose[i];k.alter+=PH.dt;holen(k);if(!k.ruht&&k.vl.lengthSq()>2500){const f=35/k.vl.length();k.vl.multiplyScalar(f);k.rb.setLinvel({x:k.vl.x,y:k.vl.y,z:k.vl.z},true)}if(!k.ruht&&k.alter<5){const v2=k.vl.lengthSq();if(v2>42&&Math.random()<1.5*PH.dt*fx.FX.menge)fx.fahne(k.p1,k.teil?.mat||'beton');if(k.vs>30&&v2<k.vs*.25&&(k.m||k.teil?.m||0)>500){fx.dreck(k.p1,k.teil?.mat||'beton',(k.m||k.teil.m)*.8)}k.vs=v2}// Liegt ein Stück fast still auf festem Grund, wird es gleich fest, statt noch Sekunden weiter zu zittern. So setzt sich der Haufen von unten nach oben
     if(!k.ruht){if(k.vl.lengthSq()<(GRENZE.eng<.8?.8:.3)&&k.vw.lengthSq()<(GRENZE.eng<.8?2.5:1))k.still=(k.still||0)+PH.dt;else k.still=0}
-    if(PH.nach!==false&&k.still>.35&&k.alter>.7&&GRENZE.strahl>0&&k.p1.y>=-40){GRENZE.strahl--;k.still=.2;if(W.castRay(new R.Ray(k.p1,{x:0,y:-1,z:0}),Math.max(k.gr.x,k.gr.y,k.gr.z)*.55+.12,true,undefined,undefined,undefined,k.rb,traegt)){ablegen(k,i);continue}}
-    if(PH.nach!==false&&!k.ruht&&k.alter>1.6&&k.p1.y>=-40&&k.p1.distanceToSquared(cam.position)>12100&&(k.vl.lengthSq()<9||k.alter>5)){ablegen(k,i);continue}
-    if(k.p1.y<-40)loseWeg(i);else if(PH.nach!==false&&k.ruht&&k.alter>3&&(!verb.length||W.castRay(new R.Ray(k.p1,{x:0,y:-1,z:0}),Math.max(k.gr.x,k.gr.y,k.gr.z)*.6+.4,true,undefined,undefined,undefined,k.rb,traegt)))ablegen(k,i)}
-  GRENZE.strahl=140;haldeSchritt();
+    if(TKT.an&&PH.nach!==false&&k.still>.35&&k.alter>.7&&GRENZE.strahl>0&&k.p1.y>=-40){GRENZE.strahl--;k.still=.26;if(W.castRay(new R.Ray(k.p1,{x:0,y:-1,z:0}),Math.max(k.gr.x,k.gr.y,k.gr.z)*.55+.12,true,undefined,undefined,undefined,k.rb,traegt)){ablegen(k,i);continue}}
+    if(TKT.an&&PH.nach!==false&&!k.ruht&&k.alter>1.6&&k.p1.y>=-40&&k.p1.distanceToSquared(cam.position)>12100){fallAn(k,i);continue}
+    if(k.p1.y<-40)loseWeg(i);else if(TKT.an&&PH.nach!==false&&k.ruht&&k.alter>3&&(W.castRay(new R.Ray(k.p1,{x:0,y:-1,z:0}),Math.max(k.gr.x,k.gr.y,k.gr.z)*.6+.4,true,undefined,undefined,undefined,k.rb,traegt)))ablegen(k,i)}
+  GRENZE.strahl=400;haldeSchritt();
   for(const b of bauten)b.pruefen(PH.dt);
   for(const o of beweg){if(!o.rb)continue;const s=o.rb.isSleeping();if(s&&o.schl)continue;o.schl=s;holen(o);
     // Was fast still liegt, schläft nach einer halben Sekunde statt nach zwei
@@ -317,7 +359,7 @@ export function spuelen(){feinBild(cam.position);for(const p of Object.values(po
 const P=V(),Q=new THREE.Quaternion(),P2=V(),Qa=new THREE.Quaternion();
 export function zeichne(a){
   for(const k of verb){if(k.ruht)continue;P.lerpVectors(k.p0,k.p1,a);Q.slerpQuaternions(k.q0,k.q1,a);for(const p of k.t){P2.copy(p.lp).applyQuaternion(Q).add(P);Qa.multiplyQuaternions(Q,p.lq);p.pool.set(p.s,P2,Qa,p.gr);if(p.dinge?.length)mitWirt(p.dinge,P2,Qa);for(const e of p.ex){const l=P2.clone();e.pool.set(e.s,l.add(_v.copy(e.lp).applyQuaternion(Qa)),Qa,e.gr)}}}
-  for(const k of lose){if(k.ruht)continue;P.lerpVectors(k.p0,k.p1,a);Q.slerpQuaternions(k.q0,k.q1,a);const g=k.gr;k.pool.set(k.s,P,Q,g);if(k.teil)for(const e of k.teil.ex)e.pool.set(e.s,P2.copy(e.lp).applyQuaternion(Q).add(P),Q,e.gr)}
+  for(const l of[lose,fall])for(const k of l){if(k.ruht)continue;P.lerpVectors(k.p0,k.p1,a);Q.slerpQuaternions(k.q0,k.q1,a);const g=k.gr;k.pool.set(k.s,P,Q,g);if(k.teil)for(const e of k.teil.ex)e.pool.set(e.s,P2.copy(e.lp).applyQuaternion(Q).add(P),Q,e.gr)}
 }
 
 // ---------- Gebäudetypen ----------

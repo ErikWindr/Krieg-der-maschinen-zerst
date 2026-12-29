@@ -2,7 +2,7 @@ import * as LB from './stufen.js';
 // Vier weitere Spielmodi, allein und online: Aufrüstung, Beutezug, Abrissrausch und Waffenrennen.
 // Der Gastgeber führt Zeit, Gegenstände und Wertung, jeder Spieler rechnet seine eigenen Vorteile und Punkte
 import {THREE,V,rnd,wahl,scene,cam} from './kern.js';
-import {R,W,STAT} from './bauten.js';
+import {R,W,STAT,tut} from './bauten.js';
 import {GEG,neu,ort} from './gegner.js';
 import {hoehe,WY,strassen} from './gelaende.js';
 import {VIERTEL} from './eroberung.js';
@@ -58,15 +58,15 @@ export function rettung(){if(!MO.an||!pk('lebe'))return false;MO.pk.lebe--;const
 // Begleitdrohne und Gewitter
 let dr=null,drT=0,blT=0;
 function helfer(dt){const S=H.S,n=pk('droh');if(!n||S.tot){if(dr)dr.visible=false}else{if(!dr){dr=new THREE.Group();const m=new THREE.MeshStandardMaterial({color:0x2c3136,roughness:.4,metalness:.7}),l=new THREE.MeshStandardMaterial({color:0x0a2030,emissive:0x35c8ff,emissiveIntensity:2.4});dr.add(new THREE.Mesh(new THREE.SphereGeometry(.13,18,12),m));const r=new THREE.Mesh(new THREE.TorusGeometry(.19,.022,8,28),m);r.rotation.x=Math.PI/2;dr.add(r);const a=new THREE.Mesh(new THREE.SphereGeometry(.05,12,8),l);a.position.z=.11;dr.add(a);scene.add(dr)}dr.visible=true;dr.scale.setScalar(.55);const t=performance.now()/1000,sy=Math.sin(S.yaw),cy=Math.cos(S.yaw),re=1.15+Math.sin(t*.7)*.2,vo=1.75+Math.cos(t*.9)*.25,z=S.pos.clone().add(V(cy*re-sy*vo,.95+Math.sin(t*2.1)*.09,-sy*re-cy*vo));dr.position.lerp(z,Math.min(1,dt*6));
-    if((drT-=dt)<=0){drT=.55/Math.sqrt(n);let b=null,bd=42;for(const g of GEG.liste){if(g.tot)continue;const d=g.p1.distanceTo(dr.position);if(d<bd&&frei(dr.position,g.p1,g)){bd=d;b=g}}if(b){dr.lookAt(b.p1);b.letzter=H.id();innen=true;try{b.punkt(b.p1.clone(),13+7*n)}finally{innen=false}H.spur(dr.position.clone(),b.p1.clone());fx.waffe?.(13)}}}
-  if(pk('blit')&&!S.tot&&(blT-=dt)<=0){blT=7;const l=GEG.liste.filter(g=>!g.tot&&g.p1.distanceTo(S.pos)<55).sort((a,b)=>a.p1.distanceTo(S.pos)-b.p1.distanceTo(S.pos)).slice(0,3);for(const g of l){H.blitz(g.p1.clone().add(V(rnd(-3,3),34,rnd(-3,3))),g.p1.clone());g.letzter=H.id();innen=true;try{g.punkt(g.p1.clone(),70+50*pk('blit'))}finally{innen=false}}if(l.length)fx.knistern?.(l[0].p1,1);else blT=1}}
+    if((drT-=dt)<=0){drT=.55/Math.sqrt(n);let b=null,bd=42;for(const g of GEG.liste){if(g.tot)continue;const d=g.p1.distanceTo(dr.position);if(d<bd&&frei(dr.position,g.p1,g)){bd=d;b=g}}if(b){dr.lookAt(b.p1);b.letzter=H.id();innen=true;try{tut(1,()=>b.punkt(b.p1.clone(),13+7*n))}finally{innen=false}H.spur(dr.position.clone(),b.p1.clone());fx.waffe?.(13)}}}
+  if(pk('blit')&&!S.tot&&(blT-=dt)<=0){blT=7;const l=GEG.liste.filter(g=>!g.tot&&g.p1.distanceTo(S.pos)<55).sort((a,b)=>a.p1.distanceTo(S.pos)-b.p1.distanceTo(S.pos)).slice(0,3);for(const g of l){H.blitz(g.p1.clone().add(V(rnd(-3,3),34,rnd(-3,3))),g.p1.clone());g.letzter=H.id();innen=true;try{tut(1,()=>g.punkt(g.p1.clone(),70+50*pk('blit')))}finally{innen=false}}if(l.length)fx.knistern?.(l[0].p1,1);else blT=1}}
 const frei=(a,b,g)=>{const d=b.clone().sub(a),l=d.length();const h=W.castRay(new R.Ray(a,d.divideScalar(l)),l-1,true,undefined,undefined,undefined,g?.rb,k=>!k.isSensor());return !h};
 // ---------- Abrissrausch: Wem gehört der Schutt? Dem nächsten Einschlag, sonst dem Transformer daneben ----------
 const ein=[];export function einschlag(p,von){if(!MO.an||MO.art!='rausch')return;ein.push({x:p.x,y:p.y,z:p.z,von,t:performance.now()});if(ein.length>60)ein.shift()}
 const RA={E:0,ruhig:0,pt:0,x2:0,sum:0,meins:0,max:1};
 const faktor=()=>1+Math.min(9,Math.floor(Math.sqrt(RA.E/14)));
 function meins(p){if(!MO.netz)return true;const n=performance.now();let b=null,bd=48;for(const e of ein){if(n-e.t>14e3)continue;const d=Math.hypot(e.x-p.x,e.z-p.z);if(d<bd){bd=d;b=e.von}}for(const s of H.leute())if(!s.tot){const d=Math.hypot(s.p.x-p.x,s.p.z-p.z);if(d<9&&d<bd){bd=d;b=s.id}}return b===H.id()}
-STAT.teil=p=>{if(!MO.an||MO.art!='rausch'||MO.ende||!meins(p.p))return;const t=p.m/1000;RA.meins=performance.now();RA.ruhig=0;RA.E=Math.min(1400,RA.E+Math.min(t,9));RA.sum+=t*10*faktor()*(RA.x2>0?2:1)};
+STAT.teil=(p,mir)=>{if(!MO.an||MO.art!='rausch'||MO.ende||!mir)return;const t=p.m/1000;RA.meins=performance.now();RA.ruhig=0;RA.E=Math.min(1400,RA.E+Math.min(t,9));RA.sum+=t*10*faktor()*(RA.x2>0?2:1)};
 export function eingestuerzt(n){if(MO.an&&MO.art=='rausch'&&performance.now()-RA.meins<2500){const b=400*faktor()*(RA.x2>0?2:1);RA.sum+=b;H.gross(n&&n.length<26?n+' gefallen':'Eingestürzt','+'+zahl(b)+' Punkte',1.8)}}
 // ---------- Gegenstände in der Stadt ----------
 const ART={gruen:{n:'Metallkiste',f:0x5fae5a,h:1},blau:{n:'Elektronik',f:0x3d8fff,h:1.3},gold:{n:'Maschinenkern',f:0xffb52e,h:2.2},sack:{n:'Beutel',f:0xe8e2d0,h:.8},x2:{n:'Doppelte Punkte',f:0xffc02e},lad:{n:'Spezialangriff geladen',f:0x4ad0ff},zeit:{n:'Zwölf Sekunden mehr',f:0x64ff8a}};
