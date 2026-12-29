@@ -1,0 +1,45 @@
+// Neue Runde in fünf Schritten: allein oder gemeinsam, Modus, Mensch oder Maschine, Klasse oder Transformer, Tageszeit und Start
+import * as ST from './stufen.js';
+import {MASCH} from './findling.js';
+import {KL as KLA,klasse} from './klassen.js';
+const $=i=>document.getElementById(i),el=ST.el;
+// r: s Mensch, m Maschine; solo und netz je Rolle: was gestartet wird
+const MODI={
+ ankunft:{n:'Mensch gegen Maschine',t:'Eine Maschine gegen einen Trupp Soldaten, der sie aufhalten will. Wer bis zum Ende durchhält, gewinnt.',solo:{m:1},netz:{s:'maschine',m:'maschine'},nur:'Allein spielst du die Maschine. Als Mensch geht es im Mehrspieler.'},
+ erob:{n:'Eroberung',t:'Nimm die Stadt Viertel für Viertel ein und baue dich dauerhaft aus.',solo:{s:1,m:1}},
+ wellen:{n:'Wellen',t:'Immer stärkere Wellen greifen an. Wie weit kommst du?',solo:{s:1,m:1},netz:{s:'koop',m:'tw'}},
+ duell:{n:'Transformer gegen Transformer',t:'Maschine gegen Maschine, mitten in der Stadt. Online bis zu vier Spieler.',solo:{m:1},netz:{m:'duell'}},
+ rausch:{n:'Abrissrausch',t:'Drei Minuten so viel zerstören wie möglich. Lange Serien zählen bis zu zehnfach.',solo:{m:1},netz:{m:'rausch'}},
+ auf:{n:'Aufrüstung',t:'Nach jeder Welle eine von drei Verbesserungen wählen. Jede Runde läuft anders.',solo:{s:1},netz:{s:'auf'}},
+ beute:{n:'Beutezug',t:'Rucksack füllen und lebend zum Abflug kommen. Den Gewinn behältst du.',solo:{s:1},netz:{s:'beute'}},
+ renn:{n:'Waffenrennen',t:'Jeder Abschuss bringt die nächste Waffe. Wer alle durch hat, gewinnt.',solo:{s:1},netz:{s:'renn'}},
+ team:{n:'Team gegen Team',t:'Zwei Teams Soldaten, das erste mit genug Abschüssen gewinnt.',netz:{s:'team'}},
+ alle:{n:'Jeder gegen jeden',t:'Alle Soldaten gegen alle, ohne Freunde.',netz:{s:'alle'},b:'renn'},
+ frei:{n:'Freies Spiel',t:'Kein Ziel, keine Zeit. Startort, Gegner und Waffen bestimmst du selbst.',solo:{s:1},netz:{s:'frei'}}};
+const SCHRITT=['Spieler','Modus','Seite','Ausrüstung','Runde'];
+const W=Object.assign({art:'solo',modus:'ankunft',r:'m'},(()=>{try{return JSON.parse(localStorage.getItem('kdm-start')||'{}')}catch{return{}}})());if(!MODI[W.modus]?.[W.art])Object.assign(W,{art:'solo',modus:'ankunft',r:'m'});
+let schritt=0,H=null;const seite=()=>MODI[W.modus],rollen=()=>Object.keys(seite()[W.art]||{});
+export const startHaken=h=>{H=h};
+const merke=()=>{try{localStorage.setItem('kdm-start',JSON.stringify(W))}catch{}};
+export function startSeite(modus,s){if(modus&&MODI[modus]){W.modus=modus;if(!seite()[W.art])W.art=seite().solo?'solo':'netz';if(!rollen().includes(W.r))W.r=rollen()[0]}schritt=s??0;bild()}
+const karte=(bi,n,t,an,f,zu)=>{const b=el('button','skar'+(an?' an':''));const i=el('span','sbi');i.style.backgroundImage='url(bild/m_'+bi+'.jpg)';b.append(i,el('b','',n),el('span','',zu||t));b.disabled=!!zu;b.setAttribute('aria-pressed',!!an);b.onclick=f;return b};
+const weiter=n=>{schritt=n;merke();bild();$('minh').scrollTop=0};
+function leiste(){const w=[W.art=='solo'?'Einzelspieler':'Mehrspieler',seite().n,W.r=='m'?'Maschine':'Mensch',W.r=='m'?MASCH[H.meine()].name:klasse().n||'Klasse '+(ST.L.akt+1),''];
+  $('sleiste').replaceChildren(...SCHRITT.map((n,i)=>{const b=el('button',i==schritt?'an':i<schritt?'da':'',el('i','',String(i+1)),el('span','',n,el('small','',i<schritt?w[i]:'')));b.disabled=i>schritt;b.setAttribute('aria-current',i==schritt?'step':'false');b.onclick=()=>weiter(i);return b}))}
+// Ausgeliehene Bedienfelder kommen beim Wechsel an ihren alten Platz zurück
+const geliehen=[];function leihe(ziel,e){if(!e)return;geliehen.push([e,e.parentNode,e.nextSibling]);ziel.append(e)}
+export function zurueck(){while(geliehen.length){const [e,p,n]=geliehen.pop();n&&n.parentNode===p?p.insertBefore(e,n):p.append(e)}}
+function klassenWahl(){const d=el('div','skl');ST.L.k.forEach((k,i)=>{const b=el('button',i==ST.L.akt?'an':'');b.setAttribute('aria-pressed',i==ST.L.akt);b.append(el('b','',k.n||'Klasse '+(i+1)));const w=el('span','sklw');for(const x of k.w){const q=el('span');if(KLA.bilder[x]){const im=el('img');im.src=KLA.bilder[x];im.alt='';q.append(im)}const a=(k.a[x]||[]).map(y=>ST.AUF[y][0]).join(', ');q.append(el('em','',KLA.namen[x]),el('small','',a||'ohne Aufsätze'));w.append(q)}b.append(w,el('small','',[...k.v.map(v=>ST.VOR[v][0]),k.f&&ST.FAE[k.f][0]].filter(Boolean).join(', ')));b.onclick=()=>{ST.L.akt=i;ST.wirken(true);ST.merken();bild()};d.append(b)});return d}
+function bild(){if(!H)return;zurueck();leiste();const e=$('sinhalt'),f=$('sfuss'),R=rollen(),laeuft=H.laeuft();e.replaceChildren();f.replaceChildren();$('sstand').textContent='';$('tzw').hidden=schritt!=4;
+  const knopf=(t,c,g)=>{const b=el('button',c,t);b.onclick=g;f.append(b);return b};
+  if(schritt==0){const g=el('div','skarten zwei');g.append(karte('einzel','Einzelspieler','Du allein gegen die Kampfmaschinen oder gegen die Armee.',W.art=='solo',()=>{W.art='solo';if(!seite().solo){W.modus='ankunft'}passe();weiter(1)}),karte('mehr','Mehrspieler','Mit Freunden im Heimnetz oder über das Internet, einer ist Gastgeber.',W.art=='netz',()=>{W.art='netz';if(!seite().netz)W.modus='ankunft';passe();weiter(1)}));e.append(g);if(W.art)knopf('Raum suchen oder beitreten','',()=>H.netz(null))}
+  if(schritt==1){const g=el('div','skarten');for(const [k,m] of Object.entries(MODI)){if(!m[W.art])continue;g.append(karte(m.b||k,m.n,m.t,k==W.modus,()=>{W.modus=k;passe();weiter(rollen().length>1||m.nur?2:3)}))}e.append(g)}
+  if(schritt==2){const g=el('div','skarten zwei');for(const [r,n,t] of[['s','Mensch','Zu Fuß mit deiner Klasse, mit Waffen, Aufsätzen und Fähigkeit.'],['m','Maschine','Als Transformer, haushoch und jederzeit ein Fahrzeug.']])g.append(karte(r=='m'?'maschine':'mensch',n,t,W.r==r,()=>{W.r=r;weiter(3)},R.includes(r)?'':seite().nur||(r=='m'?'Diesen Modus spielst du als Mensch.':'Diesen Modus spielst du als Maschine.')));e.append(g);if(W.art=='netz'&&W.modus=='ankunft')e.append(el('p','shin','Wer im Raum die Maschine ist, legt der Gastgeber in der Lobby fest.'))}
+  if(schritt==3){if(W.r=='m')leihe(e,$('wahlm'));else{e.append(klassenWahl());const b=el('button','','Klassen bearbeiten');b.className='sbear';b.onclick=()=>H.klassen();e.append(b)}knopf('Weiter','h',()=>weiter(4))}
+  if(schritt==4){$('tzw').hidden=false;leihe(e,$('tzw'));H.zeit();const o=el('div','sopt');
+    if(W.art=='solo'){if(W.modus=='ankunft')leihe(o,$('akd').parentNode);if(W.modus=='erob'){leihe(o,$('ersg').parentNode);H.erob();leihe(o,$('ersum'));leihe(o,$('erliste'));leihe(o,$('erneu'))}if(W.modus=='frei')leihe(o,$('freiopt'));if(W.modus=='beute')o.append(...H.beute(()=>bild()))}else o.append(el('p','shin','Rundenlänge und weitere Regeln stellst du gleich in der Lobby ein. Dort treten auch deine Mitspieler bei.'));
+    if(o.childNodes.length)e.append(o);const r=H.rekord(W.modus,W.r);if(r&&W.art=='solo')$('sstand').textContent=r;if(laeuft&&H.ende())knopf('Laufende Runde beenden','',()=>{H.ende()();bild()});
+    knopf(W.art=='solo'?(laeuft?'Neue Runde starten':'Runde starten'):'Lobby öffnen','h',()=>{merke();zurueck();if(W.art=='netz')H.netz(seite().netz[W.r]);else H.solo(W.modus,W.r)}).id='sstart'}
+  if(schritt>0){const b=el('button','','Zurück');b.onclick=()=>weiter(schritt==3&&rollen().length<2&&!seite().nur?1:schritt-1);f.prepend(b)}}
+function passe(){const r=rollen();if(!r.includes(W.r))W.r=r[0]}
+export const startNeu=()=>{if(H&&!$('mp-start').hidden)bild()};
