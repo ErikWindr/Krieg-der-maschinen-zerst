@@ -1,0 +1,13 @@
+Die Dateien in diesem Ordner sind aus freien Flughafendaten berechnet und stehen unter der
+GNU General Public License Version 2 (GPL-2.txt).
+
+Quellen:
+Airport Data (apt.dat), Copyright (C) 2013, Robin A. Peel und Mitwirkende, GNU GPL
+  https://github.com/Adam167/Airports
+FlightGear-Bodennetze (groundnet.xml, jetways.xml), aus apt.dat abgeleitet, GNU GPL
+  https://github.com/mherweg/Airports
+Bahnen: OurAirports, gemeinfrei
+  https://github.com/davidmegginson/ourairports-data
+
+Bearbeitet im Dezember 2026: Koordinaten umgerechnet, Netze verbunden, Abrollwege, Terminals und
+Stände ergänzt. Die Programme dafür liegen im Ordner quelle.

@@ -1,0 +1,319 @@
+import sys,json,math,os,collections,heapq;sys.path.insert(0,'/home/claude/platzbau')
+from roh import *
+from shapely.geometry import box
+from shapely import affinity
+D=math.pi/180
+# akt: aktive Bahnen in Landerichtung; an/ab: Aufgabe; H: Turmhöhe; mw: Missweisung (rechtweisend minus missweisend)
+C={
+'leipzig':dict(i='EDDP',name='Leipzig/Halle',ruf='Leipzig',akt={'26R':'ab,an','26L':'ab,an'},H=56,mw=4,qnh=1018,freq=('121.8','121.1','124.1','132.4'),land='felder',st='Deutschland',nurnetz=1,fracht=16),
+'dresden':dict(i='EDDC',name='Dresden',ruf='Dresden',akt={'22':'ab,an'},H=46,mw=5,qnh=1017,freq=('121.9','122.9','118.7','132.4'),land='felder',st='Deutschland'),
+'berlin':dict(i='EDDB',name='Berlin Brandenburg',ruf='Berlin',akt={'24R':'ab,an','24L':'ab,an'},H=72,mw=5,qnh=1016,freq=('121.6','118.8','119.6','132.4'),land='felder',st='Deutschland',turm=(52.36130,13.51130),nurnetz=1,frei=1,ver=(170,130)),
+'frankfurt':dict(i='EDDF',name='Frankfurt am Main',ruf='Frankfurt',akt={'25R':'an','25C':'ab,an','25L':'an'},H=74,mw=3,qnh=1019,freq=('121.8','119.9','120.8','127.5'),land='wald',st='Deutschland',aptbahn=1),
+'muenchen':dict(i='EDDM',name='München',ruf='München',rufe='Munich',akt={'26R':'ab,an','26L':'ab,an'},H=78,mw=4,qnh=1018,freq=('121.9','118.7','128.2','133.7'),land='felder',st='Deutschland'),
+'london':dict(i='EGLL',name='London Heathrow',ruf='Heathrow',akt={'27R':'an','27L':'ab'},H=87,mw=1,qnh=1012,freq=('121.9','118.5','119.7','134.2'),land='stadt',st='Großbritannien',alle=[(-260,-440,1350,440)]),
+'paris':dict(i='LFPG',name='Paris Charles de Gaulle',ruf='De Gaulle',akt={'27R':'an','27L':'ab','26R':'ab','26L':'an'},H=80,mw=2,qnh=1015,freq=('121.8','119.2','121.1','128.1'),land='felder',st='Frankreich'),
+'newyork':dict(i='KJFK',name='New York John F. Kennedy',ruf='Kennedy',akt={'31R':'an','31L':'ab'},H=98,mw=-13,qnh=1014,freq=('121.9','119.1','127.4','125.3'),land='stadt',st='USA'),
+'losangeles':dict(i='KLAX',name='Los Angeles',ruf='Los Angeles',akt={'24R':'an','24L':'ab','25R':'ab','25L':'an'},H=84,mw=11.5,qnh=1013,freq=('121.6','133.9','124.5','125.2'),land='stadt',st='USA'),
+'dubai':dict(i='OMDB',name='Dubai',ruf='Dubai',akt={'30R':'ab','30L':'an'},H=87,mw=2,qnh=1008,freq=('118.3','118.7','124.9','132.1'),land='wueste',st='Vereinigte Arabische Emirate'),
+'tokio':dict(i='RJTT',name='Tokio Haneda',ruf='Tokyo',akt={'34R':'ab,an','34L':'an,ab'},H=108,mw=-8,qnh=1013,freq=('121.7','118.1','119.1','123.7'),land='stadt',st='Japan')}
+HALT=78
+def aptbahnen(ic):
+    o=[]
+    for l in open(f'/tmp/apt/{ic}.dat',encoding='latin1'):
+        p=l.split()
+        if p and p[0]=='100':o.append(dict(l=0,b=float(p[1]),a=(p[8],float(p[9]),float(p[10])),e=(p[17],float(p[18]),float(p[19])),da=float(p[11]),de=float(p[20])))
+    return o
+def schneiden(K,KA,st):
+    # Kanten, die sich ohne Knoten kreuzen, dort verbinden; danach getrennte Teile an der engsten Stelle zusammenfügen
+    from shapely.strtree import STRtree
+    G=[LineString([K[a],K[b]]) for a,b,n in KA];T=STRtree(G);sch=collections.defaultdict(list);nr=0
+    for i,g in enumerate(G):
+        for j in T.query(g):
+            if j<=i or set(KA[i][:2])&set(KA[j][:2]) or KA[i][0] in st or KA[i][1] in st or KA[j][0] in st or KA[j][1] in st:continue
+            p=g.intersection(G[j])
+            if p.geom_type!='Point':continue
+            k=f'nx{nr}';nr+=1
+            for q in KA[i][:2]+KA[j][:2]:
+                if math.dist(K[q],(p.x,p.y))<4:k=q
+            K[k]=K.get(k,(p.x,p.y));sch[i].append(k);sch[j].append(k)
+    neu=[]
+    for i,(a,b,n) in enumerate(KA):
+        l=[a]+sorted({q for q in sch.get(i,[]) if q not in(a,b)},key=lambda q:math.dist(K[a],K[q]))+[b]
+        neu+=[[u,v,n] for u,v in zip(l,l[1:])]
+    KA[:]=neu
+    for _ in range(60):
+        nb=collections.defaultdict(list)
+        for a,b,n in KA:nb[a].append(b);nb[b].append(a)
+        t={};teile=[]
+        for k in K:
+            if k in t or not nb[k]:continue
+            l=[k];t[k]=len(teile)
+            for v in l:
+                for w in nb[v]:
+                    if w not in t:t[w]=len(teile);l.append(w)
+            teile.append(l)
+        if len(teile)<2:break
+        teile.sort(key=len,reverse=True);H_=set(teile[0]);A=[k for k in teile[0] if k not in st];best=(130,None,None)
+        for l in teile[1:]:
+            for k in l:
+                if k in st:continue
+                for h in A:
+                    d_=math.dist(K[k],K[h])
+                    if d_<best[0]:best=(d_,k,h)
+        if not best[1]:break
+        KA.append([best[1],best[2],''])
+def abrollen(bn,b,K,KA,st,rin0,c):
+    # vorhandene Verbindungen zur Mittellinie zählen; fehlen Abfahrten im üblichen Bremsbereich, ergänzen
+    def da(x):return any((K[a][1]-b['z'])*(K[q][1]-b['z'])<=0 or min(abs(K[a][1]-b['z']),abs(K[q][1]-b['z']))<20 for a,q,n in KA if min(abs(K[a][0]-x),abs(K[q][0]-x))<240 and max(abs(K[a][1]-b['z']),abs(K[q][1]-b['z']))>30)
+    F=unary_union([p.buffer(3) for p in rin0]) if rin0 else None;nr=0
+    for dist in(1550,2050,2600,3200,3700,0):
+        x=b['x0']-dist if dist else b['xs']-20
+        if x<b['x1']+5 or da(x):continue
+        opt=[]
+        for ox in range(-240,241,30) if dist else(0,-20,-40):
+            for w in(35,50,90) if dist else(90,):
+                for s in(-1,1):
+                    X=x+ox;dx,dz=-math.cos(w*D),s*math.sin(w*D);bst=None
+                    ray=LineString([(X,b['z']),(X+dx*560,b['z']+dz*560)])
+                    for i,(a,q,n) in enumerate(KA):
+                        if a in st or q in st or abs(K[a][1]-b['z'])<HALT+15 or abs(K[q][1]-b['z'])<HALT+15:continue
+                        p=ray.intersection(LineString([K[a],K[q]]))
+                        if p.geom_type=='Point':
+                            d_=math.dist((X,b['z']),(p.x,p.y))
+                            if d_>HALT+12 and(bst is None or d_<bst[0]):bst=(d_,i,p)
+                    if not bst:continue
+                    # Anteil der Strecke, der wirklich gepflastert ist
+                    seg=LineString([(X+dx*34/abs(dz),b['z']+dz*34/abs(dz)),(bst[2].x,bst[2].y)]) if bst[0]>40/abs(dz) else None
+                    an=F.intersection(seg).length/max(1,seg.length) if F is not None and seg is not None else 0
+                    opt.append((an*1000-bst[0]*.35-abs(ox)*.2-(w-35)*.8,X,s,w,bst,an))
+        if not opt:continue
+        o=max(opt)
+        if o[5]<.8 and not c.get('frei'):
+            if dist and dist not in(2050,2600):continue
+        _,X,s,w,(d_,i,p),an=o;m=f'nm{bn}{nr}';k=f'nk{bn}{nr}';nr+=1;K[m]=(X,b['z']);K[k]=(p.x,p.y);a,q,n=KA[i];KA[i]=[a,k,n];KA.append([k,q,n]);nm=next((v for v in(n,) if v and v.isalpha()),'');KA.append([m,k,(nm+str(nr)) if nm else ''])
+        print('   ergänzt',bn,round(b['x0']-X),w,'Pflaster',round(an,2),'Länge',round(d_))
+def wasser_(U_,lok,platz,geb):
+    if not U_.get('wasser'):return[]
+    w=unary_union([make_valid(Polygon([lok(*q) for q in p])) for p in U_['wasser']]).difference(platz.buffer(95).buffer(60).buffer(-60)).simplify(6);o=[]
+    for p in(w.geoms if hasattr(w,'geoms') else [w]):
+        if p.geom_type=='Polygon' and p.area>4e4:o.append([[round(v) for q in list(x.coords)[:-1] for v in q[:2]] for x in[p.exterior]+list(p.interiors)])
+    for g in geb[:]:
+        if any(Polygon(list(zip(q[0][0::2],q[0][1::2])),[list(zip(h[0::2],h[1::2])) for h in q[1:]]).distance(Point(g[0],g[1]))<45 for q in o):geb.remove(g)
+    return o
+def baue(pid):
+    c=C[pid];ic=c['i'];d=apt(ic);P,N,E=netz(ic);RW=bahnen(ic) if not c.get('aptbahn') else aptbahnen(ic);t0=c.get('turm') or d['turm'][:2];kx=math.cos(t0[0]*D)*111319.49;ky=111194.93
+    R=[]
+    for b in RW:
+        for s,g,ds in((b['a'],b['e'],b['da']),(b['e'],b['a'],b['de'])):R.append((s[0],g[0],s,g,b['b'],ds))
+    r0=next(r for r in R if r[0]==list(c['akt'])[0]);th=math.atan2((r0[3][2]-r0[2][2])*kx,(r0[3][1]-r0[2][1])*ky)/D%360
+    dr=(270-th)*D
+    def lok(la,lo):
+        e=(lo-t0[1])*kx;n=(la-t0[0])*ky;be=math.atan2(e,n)+dr;q=math.hypot(e,n);v=c.get('ver',(0,0));return(math.sin(be)*q-v[0],-math.cos(be)*q-v[1])
+    B={};quer=[];phys={}
+    for r in R:
+        A=lok(r[2][1],r[2][2]);Z=lok(r[3][1],r[3][2])
+        if r[0] in c['akt']:
+            z=(A[1]+Z[1])/2;B[r[0]]=dict(n=r[0],geg=r[1],z=z,x0=A[0]-r[5],xs=A[0],x1=Z[0],b=r[4],an='an' in c['akt'][r[0]],ab='ab' in c['akt'][r[0]]);print(ic,r[0],'schief',round(A[1]-Z[1],1),'z',round(z),'x',round(A[0]),round(Z[0]))
+        elif r[1] not in c['akt'] and r[0]<r[1]:quer.append(dict(n=r[0],geg=r[1],a=A,b=Z,w=r[4]))
+    # --- Netz
+    K={};KA=[];st={}
+    for i,(la,lo,_,_) in N.items():K['n'+i]=lok(la,lo)
+    alt=[]
+    for i,p in P.items():K['p'+i]=lok(p['lat'],p['lon']);st['p'+i]=dict(h=(p['h']+270-th)%360,r=p['r'],name=p['name'],typ=p['typ'])
+    q=lambda i:('p' if i in P else 'n')+i
+    for (i,j),n in E.items():
+        if (i in P or i in N) and (j in P or j in N) and not(i in P and j in P):KA.append([q(i),q(j),'' if (len(n)>3 or not n[:1].isalpha()) else n.upper()])
+    extra=EX.get(pid);zus=None
+    if extra:zus=extra(K,KA,st,B,lok,d)
+    for k in [k for k in st if math.hypot(*K[k])<62]:st.pop(k);K.pop(k)
+    KA=[e for e in KA if e[0] in K and e[1] in K]
+    # Knoten auf derselben Stelle zusammenfassen
+    geo={}
+    ers={}
+    for k,(x,z) in K.items():
+        if k in st:continue
+        g=(round(x/3),round(z/3))
+        if g in geo:ers[k]=geo[g]
+        else:geo[g]=k
+    KA=[[ers.get(a,a),ers.get(b,b),n] for a,b,n in KA];KA=[e for e in KA if e[0]!=e[1]];s=set();KA=[e for e in KA if not((k:=tuple(sorted(e[:2]))) in s or s.add(k))]
+    ab_=lambda a,b:math.dist(K[a],K[b])
+    schneiden(K,KA,st)
+    # Asphalt aus den Quellflächen, für fehlende Abrollwege
+    rin0=[]
+    for f in d['flaechen']:
+        if f and len(f[0])>2:
+            try:rin0.append(make_valid(Polygon([lok(*q) for q in f[0]],[[lok(*q) for q in h] for h in f[1:] if len(h)>2])))
+            except Exception:pass
+    for bn,b in B.items():abrollen(bn,b,K,KA,st,rin0,c)
+    # Haltepunkte einsetzen
+    halt={};zone={}
+    def inb(b,x):return b['x1']-70<x<b['xs']+70
+    cnt=0
+    for bn,b in B.items():
+        H=HALT;neu=[]
+        for a,c_,n in KA:
+            (x,z),(X,Z)=K[a],K[c_];ss=[]
+            for lim in(-H,H):
+                u0,u1=z-b['z']-lim,Z-b['z']-lim
+                if u0*u1<0:
+                    t=u0/(u0-u1);xx=x+(X-x)*t
+                    if inb(b,xx):ss.append((t,xx,b['z']+lim))
+            ss.sort();v=a
+            for t,xx,zz in ss:
+                h=f'h{cnt}';cnt+=1;K[h]=(xx,zz);halt[h]=bn;neu.append([v,h,n]);v=h
+            neu.append([v,c_,n])
+        KA=neu
+    for k,(x,z) in K.items():
+        for bn,b in B.items():
+            if k not in halt and abs(z-b['z'])<H-.5 and inb(b,x):zone[k]=bn
+    for k in [k for k in st if k in zone]:st.pop(k);K.pop(k)
+    KA=[e for e in KA if e[0] in K and e[1] in K]
+    # nur der größte zusammenhängende Teil
+    NB=collections.defaultdict(list)
+    for a,b,n in KA:NB[a].append((b,n));NB[b].append((a,n))
+    ges=set();best=[]
+    for k in K:
+        if k in ges:continue
+        l=[k];ges.add(k)
+        for v in l:
+            for w,_ in NB[v]:
+                if w not in ges:ges.add(w);l.append(w)
+        if len(l)>len(best):best=l
+    best=set(best);print(ic,'Knoten',len(K),'Hauptteil',len(best),'Stände',len(st),'->',sum(k in best for k in st))
+    K={k:v for k,v in K.items() if k in best};st={k:v for k,v in st.items() if k in best};KA=[e for e in KA if e[0] in best];halt={k:v for k,v in halt.items() if k in best}
+    # --- Ab- und Auffahrten: vom Rollhalt durch die Bahnzone zur Mittellinie
+    raus=collections.defaultdict(list);auf=collections.defaultdict(list)
+    for h,bn in halt.items():
+        b=B[bn];Q=[(0,h,None)];vor={};ziel=None
+        while Q:
+            c0,k,v=heapq.heappop(Q)
+            if k in vor:continue
+            vor[k]=v
+            if abs(K[k][1]-b['z'])<14:ziel=k;break
+            for w,_ in NB[k]:
+                if w not in vor and zone.get(w)==bn:heapq.heappush(Q,(c0+ab_(k,w),w,k))
+        aus=[w for w,_ in NB[h] if zone.get(w)!=bn and abs(K[w][1]-b['z'])>HALT-1]
+        inn=[w for w,_ in NB[h] if zone.get(w)==bn]
+        if not aus:continue
+        if ziel:C_=K[ziel];weg=[];k=ziel
+        elif inn:  # Netz endet vor der Mittellinie: geradeaus verlängern
+            i0=K[inn[0]];dx,dz=i0[0]-K[h][0],i0[1]-K[h][1]
+            if abs(dz)<5:continue
+            t=(b['z']-K[h][1])/dz;C_=(K[h][0]+dx*t,b['z'])
+            if abs(C_[0]-K[h][0])>260:continue
+            k=None;weg=[]
+        else:continue
+        while k and k!=h:weg.append(k);k=vor[k]
+        w=[x for x in weg if x!=ziel]
+        # Winkel der Abfahrt gegen die Landerichtung (−x)
+        an=math.atan2(abs(K[h][1]-b['z']),-(K[h][0]-C_[0]))/D
+        name=next((n for w_,n in NB[h] if n),'')
+        W=aus[0]
+        if an<=112 and C_[0]>=b['x1']-40:raus[bn].append(dict(x=C_[0],h=h,w=W,p=[K[i] for i in w],rw=name,v=14 if an<52 else 7,l=math.hypot(C_[0]-K[h][0],C_[1]-K[h][1])))
+        if an>=68 and C_[0]>b['x1']+2300 and C_[0]<=b['xs']+70:auf[bn].append(dict(x=C_[0],h=h,p=[K[i] for i in w][::-1]))
+    for bn in B:
+        raus[bn].sort(key=lambda e:-e['x']);auf[bn].sort(key=lambda e:-e['x'])
+        print('  ',bn,'Abfahrten',[(round(e['x']),e['rw'],e['v']) for e in raus[bn]][:14],'Auffahrten',[round(e['x']-B[bn]['xs']) for e in auf[bn]][:6])
+    # --- Stände
+    lane={};
+    for k in list(st):
+        l=[(ab_(k,w),w) for w,_ in NB[k] if w not in st]
+        if not l:st.pop(k);continue
+        lane[k]=min(l)[1]
+    L=sorted(st,key=lambda k:math.hypot(*K[k]))
+    def fr(k):s=st[k];return s['typ']=='cargo' or 'argo' in s['name'] or 'racht' in s['name'] or s['typ']=='mil-cargo'
+    brk=[]
+    try:
+        for m in re.findall(r'<jetway .*?</jetway>|<jetway [^>]*/>',open(glob.glob(f'/tmp/apt/fgA/*/*/*/{ic}.jetways.xml')[0]).read(),re.S):
+            la=re.search(r'latitude-deg[^>]*>([-\d.]+)',m) or re.search(r'latitude="([-\d.]+)',m);lo=re.search(r'longitude-deg[^>]*>([-\d.]+)',m) or re.search(r'longitude="([-\d.]+)',m)
+            if la and lo:brk.append(lok(float(la[1]),float(lo[1])))
+    except Exception as e:print('jet',e)
+    SL=[];used=set()
+    for k in L:
+        s=st[k];x,z=K[k];gate=s.get('br')
+        if gate is None:gate=(min((math.dist((x,z),j) for j in brk),default=999)<52) if len(brk)>8 else ('ate' in s['name'] or s['typ']=='gate' or s['typ']=='')
+        if c.get('alle') and any(q[0]<x<q[2] and q[1]<z<q[3] for q in c['alle']):gate=True
+        m=re.findall(r'\d+',s['name']);n=int(m[-1])%1000 if m else 0
+        if n<100:n+=100*(1+(ord(s['name'].strip()[0].upper())-65)%8 if s['name'] and not s['name'][0].isdigit() else 1)
+        while n in used or n<101:n=n+1 if n<999 else 101
+        used.add(n);SL.append(dict(nr=n,k=k,l=lane[k],h=round(s['h'],1),g=int(s['r']>=26 or s.get('g',0)),f=int(fr(k)),b=int(bool(gate) and not fr(k)),r=s['r']))
+    if not any(s['f'] for s in SL):
+        W_=[s for s in SL if s['g'] and not s['b']] or [s for s in SL if s['g']]
+        for s in sorted(W_,key=lambda s:-math.hypot(*K[s['k']]))[:6]:s['f']=1;s['b']=0
+    # spielbar: die nächsten, dazu Fracht
+    sp=[s for s in SL if not s['f'] and math.hypot(*K[s['k']])<3200][:64]+[s for s in SL if s['f']][:c.get('fracht',8)]
+    ids={id(s) for s in sp};rest=[s for s in SL if id(s) not in ids]
+    print('  Stände',len(sp),'groß',sum(s['g'] for s in sp),'Fracht',sum(s['f'] for s in sp),'Brücken',sum(s['b'] for s in SL),'Rest',len(rest),'jet',len(brk))
+    # --- Flächen
+    rin=[]
+    for f in d['flaechen']:
+        if not f or len(f[0])<3:continue
+        try:p=make_valid(Polygon([lok(*q) for q in f[0]],[[lok(*q) for q in h] for h in f[1:] if len(h)>2]));rin.append(p)
+        except Exception as e:print('Fläche',e)
+    kl=lambda a,b:LineString([K[a],K[b]])
+    taxi=unary_union([kl(a,b).buffer(12.5,cap_style=1) for a,b,n in KA if a not in st and b not in st])
+    rinU=unary_union([p.buffer(0) for p in rin if not p.is_empty]) if rin else Polygon()
+    if c.get('nurnetz'):rinU=unary_union([p for p in(rinU.geoms if hasattr(rinU,'geoms') else [rinU]) if p.area>0]).buffer(-22).buffer(22)  # nur breite Vorfelder behalten
+    vf=[]
+    for s in SL:
+        x,z=K[s['k']];a=s['h']*D;v=(math.sin(a),-math.cos(a));L_=K[s['l']];w=40 if s['g'] else 26
+        vf.append(LineString([(x+v[0]*20,z+v[1]*20),(x-v[0]*36,z-v[1]*36)]).buffer(w,cap_style=3));vf.append(LineString([(x,z),L_]).buffer(18))
+    beton=unary_union(vf).buffer(26).buffer(-26)
+    if zus and zus.get('beton'):beton=unary_union([beton]+zus['beton'])
+    asphalt=unary_union([rinU,taxi])
+    bahnU=unary_union([box(b['x1']-60,b['z']-b['b']/2,b['xs']+60,b['z']+b['b']/2) for b in B.values()]+[LineString([r['a'],r['b']]).buffer(r['w']/2,cap_style=2) for r in quer])
+    # --- Terminals: dort, wohin die Nasen der Brückenstände zeigen
+    front=[];sperr=[taxi.buffer(9),bahnU.buffer(60)]
+    for s in SL:
+        x,z=K[s['k']];a=s['h']*D;v=(math.sin(a),-math.cos(a));l=36 if s['g'] else 21;b=32 if s['g'] else 19
+        # Der Knoten liegt etwa in der Rumpfmitte
+        sperr.append(LineString([(x+v[0]*(l+5),z+v[1]*(l+5)),(x-v[0]*l,z-v[1]*l)]).buffer(b*.62,cap_style=2))
+        if s['b']:front.append(LineString([(x+v[0]*(l+9),z+v[1]*(l+9)),(x+v[0]*(l+44),z+v[1]*(l+44))]).buffer(b+9,cap_style=2))
+    T=unary_union(front) if front else Polygon();sp_=unary_union(sperr)
+    T=T.buffer(34).buffer(-34).difference(sp_).buffer(-7,join_style=2).buffer(7,join_style=2).simplify(2.5)
+    if zus and zus.get('term'):T=unary_union([T]+zus['term']).difference(sp_)
+    T=[p for p in(T.geoms if hasattr(T,'geoms') else [T]) if p.area>900]
+    TU=unary_union(T) if T else Polygon()
+    def ringe(g,tol,mina=60,ab=0):
+        o=[]
+        g=g.simplify(tol)
+        for p in(g.geoms if hasattr(g,'geoms') else [g]):
+            if p.geom_type!='Polygon' or p.area<mina:continue
+            rr=[p.exterior]+[i for i in p.interiors if Polygon(i).area>80];o.append([[round(v,1) for q in list(r.coords)[:-1] for v in q[:2]] for r in rr])
+        return o
+    # Baufläche der Landseite: nah am Terminal, fern vom Rollfeld
+    frei=Point(0,0).buffer(2600).difference(unary_union([asphalt.buffer(35),beton.buffer(20),bahnU.buffer(230),TU.buffer(8),sp_.buffer(10),Point(0,0).buffer(34)]))
+    import random;random.seed(5);geb=[];fu=[];Tn=TU if not TU.is_empty else Point(0,0).buffer(100)
+    for _ in range(9000):
+        x,z=random.uniform(-2300,2300),random.uniform(-2300,2300);p=Point(x,z);dT=Tn.distance(p)
+        if dT>420 and random.random()<.93 or not frei.contains(p):continue
+        w,dp,h=random.choice([(70,45,16),(46,30,24),(110,60,13),(34,34,34),(90,26,20),(60,60,12)]);r=0 if random.random()<.8 else 90
+        g=affinity.rotate(box(x-w/2,z-dp/2,x+w/2,z+dp/2),r)
+        if frei.contains(g) and all(g.distance(q)>14 for q in fu):fu.append(g);geb.append([round(x),round(z),w if r==0 else dp,dp if r==0 else w,h,random.randrange(4)])
+        if len(geb)>=46:break
+    # Funknetz aufs Nötige runden
+    ix={k:i for i,k in enumerate(K)};kn=[]
+    for k,(x,z) in K.items():
+        o=[round(x,1),round(z,1)]
+        kn.append(o+([halt[k],1] if k in halt else [zone[k],0] if k in zone else []))
+    sj=lambda s:[s['nr'],ix[s['k']],ix[s['l']],s['h'],s['g'],s['f'],s['b']]
+    rj=lambda e,ex:dict(x=round(e['x'],1),h=ix[e['h']],p=[[round(a,1),round(b,1)] for a,b in e['p']],**ex(e))
+    grenz=unary_union([asphalt,beton,bahnU,TU]).envelope.buffer(260,join_style=2).bounds
+    def fern(la,lo):x,z=lok(la,lo);return[round(x),round(z)]
+    U_=UM.get(pid,{})
+    J=dict(id=pid,name=c['name'],code=ic,staat=c['st'],ruf=dict(de=c['ruf'],en=c.get('rufe',c['ruf'])),H=c['H'],wahr=round(th-270,2),kompass=round(th-c['mw']-270,1),qnh=c['qnh'],freq=dict(zip(('ground','tower','approach','center'),c['freq'])),land=c['land'],
+      bahnen=[{**{k:(round(v,1) if isinstance(v,float) else v) for k,v in b.items()},'raus':[rj(e,lambda e:dict(w=ix[e['w']],rw=e['rw'],v=e['v'])) for e in raus[bn]],'auf':[rj(e,lambda e:{}) for e in auf[bn] if e['x']>=max(q['x'] for q in auf[bn])-1100]} for bn,b in B.items()],
+      quer=[dict(n=r['n'],geg=r['geg'],a=[round(v,1) for v in r['a']],b=[round(v,1) for v in r['b']],w=round(r['w'],1)) for r in quer],
+      knoten=kn,kanten=[[ix[a],ix[b],n] for a,b,n in KA],staende=[sj(s) for s in sp],rest=[sj(s) for s in rest],
+      schulter=ringe(asphalt.buffer(8),2.2),asphalt=ringe(asphalt.buffer(0),.7),beton=ringe(beton.difference(TU.buffer(-3)),1.2),terminal=ringe(TU,1.5,500),oben=ringe(TU.buffer(-15,join_style=2).buffer(-4).buffer(4),1.5,1500),geb=geb,grenze=[round(v) for v in grenz],
+      wasser=wasser_(U_,lok,unary_union([asphalt,beton,bahnU,TU]),geb),skyline=[[*fern(la,lo),r,n,h] for la,lo,r,n,h in U_.get('sky',[])],spitzen=[[*fern(la,lo),h,a] for la,lo,h,a in U_.get('spitzen',[])],berge=U_.get('berge',1))
+    J['wasser'],J['geb']=J['wasser'],geb;os.makedirs('/home/claude/luftraum/plaetze',exist_ok=True);s=json.dumps(J,ensure_ascii=False,separators=(',',':'));open(f'/home/claude/luftraum/plaetze/{pid}.json','w').write(s);print('  ',len(s)//1024,'KB','Terminal',len(T),'Gebäude',len(geb),'Kompass',J['kompass']+270);return J
+from zusatz import EX,UM
+if __name__=='__main__':
+    for p in(sys.argv[1:] or C):baue(p)
+    # Kleine Pläne für das Menü, nach Norden ausgerichtet
+    K={}
+    for p in C:
+        J=json.load(open(f'/home/claude/luftraum/plaetze/{p}.json'));w=J['wahr']*D;dreh=lambda x,z:[round(x*math.cos(w)-z*math.sin(w)),round(x*math.sin(w)+z*math.cos(w))]
+        K[p]=dict(c=J['code'],b=[dreh(b['xs'],b['z'])+dreh(b['x1'],b['z']) for b in J['bahnen']],q=[dreh(*q['a'])+dreh(*q['b']) for q in J['quer']],t=[[v for i in range(0,len(r[0]),2) for v in dreh(r[0][i],r[0][i+1])] for r in J['terminal']],n=len(J['staende']),p=[b['n'] for b in J['bahnen']])
+    json.dump(K,open('/home/claude/luftraum/plaetze/karten.json','w'),separators=(',',':'))

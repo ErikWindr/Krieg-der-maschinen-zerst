@@ -1,0 +1,51 @@
+import re,math,csv,glob
+from shapely.geometry import Polygon,LineString,Point,MultiPolygon
+from shapely.ops import unary_union
+from shapely.validation import make_valid
+def bez(P):
+    # P: Liste (lat,lon,ctrl|None); liefert geglättete Punktfolge des geschlossenen Rings
+    o=[];n=len(P)
+    for i in range(n):
+        a,b=P[i],P[(i+1)%n];A=(a[0],a[1]);B=(b[0],b[1]);c1=a[2];c2=b[2] and (2*b[0]-b[2][0],2*b[1]-b[2][1])
+        o.append(A)
+        if A==B or not(c1 or c2):continue
+        for k in range(1,6):
+            t=k/6;u=1-t
+            if c1 and c2:o.append(tuple(u**3*A[j]+3*u*u*t*c1[j]+3*u*t*t*c2[j]+t**3*B[j] for j in(0,1)))
+            else:
+                c=c1 or c2;o.append(tuple(u*u*A[j]+2*u*t*c[j]+t*t*B[j] for j in(0,1)))
+    return o
+def apt(icao):
+    L=open(f'/tmp/apt/{icao}.dat',encoding='latin1').read().splitlines()
+    fl=[];gr=[];ring=[];cur=None;turm=None;st=[];mode=None
+    for l in L:
+        p=l.split()
+        if not p:continue
+        c=p[0]
+        if c=='14':turm=(float(p[1]),float(p[2]),float(p[3]))
+        elif c=='1300':st.append((float(p[1]),float(p[2]),float(p[3]),p[4],' '.join(p[6:])))
+        elif c=='15':st.append((float(p[1]),float(p[2]),float(p[3]),'gate',' '.join(p[4:])))
+        elif c in('110','130','120'):
+            mode=c;cur=[];ring=[]
+            if c=='110':fl.append(cur)
+            elif c=='130':gr.append(cur)
+        elif c in('111','113','115') and mode:
+            ring.append((float(p[1]),float(p[2]),None))
+        elif c in('112','114','116') and mode:
+            ring.append((float(p[1]),float(p[2]),(float(p[3]),float(p[4]))))
+        elif c not in('111','112','113','114','115','116'):mode=None
+        if c in('113','114') and mode:cur.append(bez(ring));ring=[]
+    return dict(flaechen=fl,grenze=gr,turm=turm,st=st)
+def gms(s):
+    m=re.match(r'([NSEW])(\d+) ([\d.]+)',s);v=int(m[2])+float(m[3])/60;return -v if m[1] in'SW' else v
+def netz(icao):
+    t=open(glob.glob(f'/tmp/apt/fgA/*/*/*/{icao}.groundnet.xml')[0]).read();at=lambda s:dict(re.findall(r'(\w+)="([^"]*)"',s))
+    P={};N={};E={}
+    for m in re.findall(r'<Parking ([^>]*)/>',t):a=at(m);P[a['index']]=dict(lat=gms(a['lat']),lon=gms(a['lon']),h=float(a['heading']),r=float(a['radius']),typ=a.get('type',''),name=a.get('name','')+a.get('number',''),pb=a.get('pushBackRoute'))
+    for m in re.findall(r'<node ([^>]*)/>',t):a=at(m);N[a['index']]=(gms(a['lat']),gms(a['lon']),a['isOnRunway']=='1',a.get('holdPointType'))
+    for m in re.findall(r'<arc ([^>]*)/>',t):
+        a=at(m);k=tuple(sorted((a['begin'],a['end'])));
+        if k[0]!=k[1]:E.setdefault(k,a.get('name',''))
+    return P,N,E
+def bahnen(icao):
+    return [dict(l=float(r['length_ft'])*.3048,b=float(r['width_ft'])*.3048,a=(r['le_ident'],float(r['le_latitude_deg']),float(r['le_longitude_deg'])),e=(r['he_ident'],float(r['he_latitude_deg']),float(r['he_longitude_deg'])),da=float(r['le_displaced_threshold_ft'] or 0)*.3048,de=float(r['he_displaced_threshold_ft'] or 0)*.3048) for r in csv.DictReader(open('/tmp/runways.csv')) if r['airport_ident']==icao and r['closed']=='0' and r['le_latitude_deg'] and r['le_ident'][-1]!='H' and 'GRASS' not in r['surface'].upper()]

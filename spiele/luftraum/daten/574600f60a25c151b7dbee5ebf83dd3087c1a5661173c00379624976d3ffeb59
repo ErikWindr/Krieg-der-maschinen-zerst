@@ -1,5 +1,5 @@
 // Funk: gesprochene oder getippte Sätze in Anweisungen übersetzen, Rücklesungen bilden. Deutsch und Englisch
-import {GESELL,FIXWORT,WEGWORT} from './daten.js';
+import {GESELL,FIXWORT,WEGWORT,BAHN,STAND,PLATZ,KANTEN,zuK} from './daten.js';
 const Z={de:{null:0,ein:1,eins:1,eine:1,einen:1,zwei:2,zwo:2,drei:3,vier:4,fünf:5,fünnef:5,sechs:6,sieben:7,acht:8,neun:9},en:{zero:0,oh:0,one:1,two:2,three:3,tree:3,four:4,fower:4,five:5,fife:5,six:6,seven:7,eight:8,nine:9,niner:9}};
 const TEEN={zehn:10,elf:11,zwölf:12,dreizehn:13,vierzehn:14,fünfzehn:15,sechzehn:16,siebzehn:17,achtzehn:18,neunzehn:19,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19};
 const ZEHN={zwanzig:20,dreißig:30,dreissig:30,vierzig:40,fünfzig:50,sechzig:60,siebzig:70,achtzig:80,neunzig:90,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
@@ -9,7 +9,7 @@ function wortzahl(w){if(w in EINS)return EINS[w];if(w in TEEN)return TEEN[w];if(
   if(m=w.match(/^(.*)tausend(.*)$/)){const a=m[1]?wortzahl(m[1]):1,b=m[2]?wortzahl(m[2].replace(/^und/,'')):0;return a===null||b===null?null:a*1000+b}
   if(m=w.match(/^(.*)hundert(.*)$/)){const a=m[1]?wortzahl(m[1]):1,b=m[2]?wortzahl(m[2].replace(/^und/,'')):0;return a===null||b===null?null:a*100+b}
   if(m=w.match(/^(.+)und(.+)$/)){const a=EINS[m[1]],b=ZEHN[m[2]];return a===undefined||b===undefined?null:a+b}return null}
-const NATO={alpha:'A',alfa:'A',bravo:'B',charlie:'C',delta:'D',echo:'E',foxtrot:'F',foxtrott:'F',golf:'G',mike:'M',november:'N'};
+const NATO={alfa:'A',foxtrott:'F',juliet:'J',julia:'J',whisky:'W',xray:'X'};for(const c in WEGWORT)NATO[WEGWORT[c].toLowerCase()]=c;delete NATO['x-ray'];
 const GES={};for(const c in GESELL)for(const s of GESELL[c].sp)GES[s]=c;const FIX={};for(const f in FIXWORT)for(const s of FIXWORT[f])FIX[s]=f;
 // Text in Marken zerlegen: Wörter und Ziffernfolgen
 export function marken(t){t=String(t).toLowerCase().replace(/\[unk\]/g,' ').replace(/(\d)[.](?=\d{3}\b)/g,'$1').replace(/(\d)\s*[,.]\s*(\d)/g,'$1 komma $2').replace(/[^a-z0-9äöüß ]+/g,' ').replace(/([a-zäöüß])(\d)/g,'$1 $2').replace(/(\d)([a-zäöüß])/g,'$1 $2');
@@ -34,8 +34,11 @@ export function rufzeichen(M,flz,gewaehlt){let best=null,bi=-1,bj=0;
   return{f:gewaehlt||null,rest:M}}
 const W=(m,...r)=>r.some(x=>typeof x==='string'?m===x:x.test(m));
 // Piste: „27 links“, auch weiter hinten im Satz; Kurven („links drehen“) zählen nicht
-const LR={links:'L',left:'L',rechts:'R',right:'R'};
-const bahnBei=(M,i)=>{for(let j=i;j<M.length;j++)if(M[j].z&&/^(0?27|[27])$/.test(M[j].z)){const x=LR[M[j+1]?.w];if(x)return[x,j+1]}for(let j=i;j<M.length;j++)if(/^(piste|bahn|runway|startbahn|landebahn)$/.test(M[j].w||''))for(let k=j+1;k<j+4;k++)if(LR[M[k]?.w])return[LR[M[k].w],k];return[null,-1]};
+const LR={links:'L',left:'L',rechts:'R',right:'R',mitte:'C',center:'C',zentral:'C'};
+// Ziffern und Seite gegen die Bahnen des Flughafens prüfen; auch „2 6 links“ und die einzelne Bahn ohne Seite
+const bahnZu=(z,s)=>{const n=+z;for(const b in BAHN){const m=parseInt(b),q=b.replace(/\d/g,'');if((m===n||n<10&&m%10===n)&&(q===(s||'')))return b}return null};
+const bahnBei=(M,i)=>{for(let j=i;j<M.length;j++)if(M[j].z&&M[j].z.length<4){const z=M[j].z.replace(/^0+(?=\d)/,'');if(+z>36)continue;const s=LR[M[j+1]?.w],b=s?bahnZu(z,s):null;if(b)return[b,j+1];const v=/^(piste|bahn|runway|startbahn|landebahn|rollhalt|ils)$/.test(M[j-1]?.w||'')&&bahnZu(z,'');if(v)return[v,j]}
+  for(let j=i;j<M.length;j++)if(/^(piste|bahn|runway|startbahn|landebahn)$/.test(M[j].w||''))for(let k=j+1;k<j+4;k++){const s=LR[M[k]?.w];if(s){const l=Object.keys(BAHN).filter(b=>b.endsWith(s));if(l.length===1)return[l[0],k]}}return[null,-1]};
 // Liefert eine Liste von Anweisungen
 export function verstehe(M){const t=M.map(m=>m.w||m.z),s=' '+t.join(' ')+' ',B=[],hat=r=>r.test(s);let kursrichtung=null;
   const zahl=(i,weit=4)=>{for(let j=i;j<Math.min(M.length,i+weit);j++)if(M[j].z)return[+M[j].z,j,M[j].z];return null};
@@ -51,11 +54,11 @@ export function verstehe(M){const t=M.map(m=>m.w||m.z),s=' '+t.join(' ')+' ',B=[
   if(hat(/ (lineup|abflugpunkt|aufstellen|aufrollen) /)||hat(/ rollen (sie )?(auf|zum) abflug punkt /)||hat(/ abflug punkt /))return[{a:'lineup',bahn:bahn(0)}];
   const kreuz=t.findIndex(x=>/^(kreuzen|überqueren|cross|crossing)$/.test(x));
   const roll=t.findIndex(x=>/^(taxi|rollen|rolle|roll)$/.test(x)),haltz=hat(/ hold(ing)? (short|point|position) /);
-  if(kreuz>=0)B.push({a:'kreuz',bahn:bahn(kreuz)||'R'});
+  if(kreuz>=0)B.push({a:'kreuz',bahn:bahn(kreuz)});
   if(hat(/ (halten sie position|position halten|hold position|stop|stopp|stoppen|anhalten|sofort halten|halten sie an) /)&&roll<0)return[...B,{a:'halt'}];
   if(roll>=0||haltz||hat(/ rollhalt /)){const o={a:'roll',via:[]};
-    const si=t.findIndex(x=>/^(stand|standplatz|parkposition|gate|position|tor)$/.test(x));if(si>=0){const z=zahl(si+1,2);if(z&&z[0]>100&&z[0]<400)o.stand=z[0]}
-    if(!o.stand){const z=M.find(m=>m.z&&/^[123][01]\d$/.test(m.z));if(z&&!hat(/ (piste|bahn|runway|rollhalt) /))o.stand=+z.z}
+    const si=t.findIndex(x=>/^(stand|standplatz|parkposition|gate|position|tor)$/.test(x));if(si>=0){const z=zahl(si+1,2);if(z&&z[0]>100&&z[0]<1000)o.stand=z[0]}
+    if(!o.stand){const z=M.find(m=>m.z&&m.z.length===3&&STAND[+m.z]);if(z&&!hat(/ (piste|bahn|runway|rollhalt) /))o.stand=+z.z}
     if(!o.stand){const pi=t.findIndex(x=>/^(piste|bahn|runway|rollhalt|point|startbahn)$/.test(x));const b=bahn(pi<0?0:pi);if(b)o.bahn=b}
     const vi=t.findIndex(x=>/^(über|via|on|auf)$/.test(x));for(let i=vi<0?0:vi;i<M.length;i++){const n=M[i].w&&NATO[M[i].w];if(n&&!o.via.includes(n))o.via.push(n)}
     if(o.stand||o.bahn||o.via.length){B.push(o);return B}
@@ -89,8 +92,9 @@ export const ziffern=(n,l)=>[...String(n)].map(c=>c==='.'||c===','?(l==='de'?'Ko
 export const kurs3=v=>String(v).padStart(3,'0');
 export function hoeheText(v,l){if(v>5000)return(l==='de'?'Flugfläche ':'flight level ')+Math.round(v/100).toString().padStart(3,'0');return v.toLocaleString(l==='de'?'de-DE':'en-US')+(l==='de'?' Fuß':' feet')}
 export const hoeheSprich=(v,l)=>v>5000?(l==='de'?'Flugfläche ':'flight level ')+ziffern(String(Math.round(v/100)).padStart(3,'0'),l):(()=>{const t=Math.floor(v/1000),h=Math.round(v%1000/100);return(t?ziffern(t,l).replace('eins','ein')+(l==='de'?' tausend':' thousand'):'')+(h?' '+ziffern(h,l).replace('eins','ein')+(l==='de'?' hundert':' hundred'):'')+(l==='de'?' Fuß':' feet')})();
-export const bahnText=(b,l)=>'27 '+(b==='L'?(l==='de'?'links':'left'):(l==='de'?'rechts':'right'));
-export const wege=(v)=>v.map(x=>WEGWORT[x]).join(', ');
+const SEI={de:{L:' links',R:' rechts',C:' Mitte'},en:{L:' left',R:' right',C:' center'}};
+export const bahnText=(b,l)=>{const m=/^(\d+)([LRC]?)$/.exec(b||'')||['','',''];return m[1]+(SEI[l][m[2]]||'')};export const bahnSprich=(b,l)=>{const m=/^(\d+)([LRC]?)$/.exec(b||'')||['','',''];return ziffern(m[1],l)+(SEI[l][m[2]]||'')};
+export const wege=(v)=>v.map(x=>[...x].map(c=>WEGWORT[c]||c).join(' ')).join(', ');
 const T={de:{push:'Zurückstoßen genehmigt',halt:'Halte Position',weiter:'Rolle weiter',vorfahrt:'Gewähre Vorfahrt',ga:'Starte durch',ident:'',eigen:'Eigene Navigation',tempo0:'Geschwindigkeit frei'},en:{push:'Pushback approved',halt:'Holding position',weiter:'Continue taxi',vorfahrt:'Giving way',ga:'Going around',ident:'',eigen:'Own navigation',tempo0:'Speed at own discretion'}};
 const STN={de:{tower:'Tower',ground:'Rollkontrolle',approach:'Anflug',departure:'Abflug',center:'Radar'},en:{tower:'Tower',ground:'Ground',approach:'Approach',departure:'Departure',center:'Radar'}};
 // Anweisung als Satz, imp=true für den Lotsen, sonst als Rücklesung. sprich: Zahlen einzeln für die Sprachausgabe
@@ -111,16 +115,18 @@ export function satz(b,l,imp,sprich){const d=l==='de',z=(v)=>sprich?ziffern(v,l)
     case'tempo':return b.v?(d?'Geschwindigkeit '+z(b.v)+' Knoten':'speed '+z(b.v)+' knots'):T[l].tempo0;
     case'direkt':return(d?'direkt nach ':imp?'proceed direct ':'direct ')+b.fix;
     case'ils':return d?'ILS-Anflug Piste '+bahnText2(b.bahn,l,sprich)+' frei':'cleared ILS approach runway '+bahnText2(b.bahn,l,sprich)}return''}
-const bahnText2=(b,l,s)=>s?bahnText(b,l).replace('27',ziffern('27',l)):bahnText(b,l);
+const bahnText2=(b,l,s)=>s?bahnSprich(b,l):bahnText(b,l);
 export const rufText=f=>GESELL[f.ges].ruf+' '+f.nr;export const rufSprich=(f,l)=>GESELL[f.ges].ruf+' '+ziffern(f.nr,l)+(f.t?.wk==='H'?' heavy':'');
 const gross=s=>s?s[0].toUpperCase()+s.slice(1):s;
 export const lotse=(f,B,l)=>rufText(f)+', '+B.map(b=>satz(b,l,true)).join(', ');
 export const zurueck=(f,B,l)=>{const a=B.map(b=>satz(b,l,false,false)).filter(Boolean),s=B.map(b=>satz(b,l,false,true)).filter(Boolean);if(!a.length)return{t:rufText(f)+(l==='de'?', verstanden':', roger'),s:rufSprich(f,l)+(l==='de'?', verstanden':', roger')};return{t:gross(a.join(', '))+', '+rufText(f),s:gross(s.join(', '))+', '+rufSprich(f,l)}};
 // Wortliste für die Spracherkennung, je Arbeitsplatz: Sie sucht nur unter diesen Wörtern, das macht sie treffsicher
-const WL={de:{alle:`null eins ein zwei drei vier fünf sechs sieben acht neun zehn elf zwölf dreizehn vierzehn fünfzehn sechzehn siebzehn achtzehn neunzehn zwanzig dreißig vierzig fünfzig sechzig siebzig achtzig neunzig siebenundzwanzig hundert tausend komma sie auf links rechts nach piste bahn frei und zu zum rufen tower radar kontakt guten tag morgen abend`,
+const WL={de:{alle:`null eins ein zwei drei vier fünf sechs sieben acht neun zehn elf zwölf dreizehn vierzehn fünfzehn sechzehn siebzehn achtzehn neunzehn zwanzig dreißig vierzig fünfzig sechzig siebzig achtzig neunzig hundert tausend komma sie auf links rechts nach piste bahn frei und zu zum rufen tower radar kontakt guten tag morgen abend`,
   luft:`eintausend zweitausend dreitausend viertausend fünftausend sechstausend siebentausend achttausend neuntausend zehntausend einhundert zweihundert dreihundert hundertachtzig zweihundertsiebzig steigen sinken steige sinke flug fläche fuß drehen steuer kurs grad direkt eigene navigation geschwindigkeit knoten reduzieren erhöhen anflug ils identifiziert abflug`,
   boden:`landung start durchstarten rollen roll halt über via abflug punkt warten halten position weiter kreuzen überqueren stand zurückstoßen genehmigt triebwerke anlassen turm kontrolle boden vorfahrt gewähren stopp`},
  en:{alle:`zero one two three four five six seven eight nine niner ten eleven twelve twenty thirty forty fifty sixty seventy eighty ninety hundred thousand decimal left right and to runway cleared clear for contact tower radar good day morning evening`,
   luft:`climb descend maintain flight level feet turn heading fly degrees proceed direct resume own navigation speed knots reduce increase approach i l s departure identified center`,
   boden:`land take off takeoff line up wait taxi holding point hold short of via cross position continue stand push back approved start ground go around give way stop departure`}};
-export function grammatik(l,rolle){const W_=WL[l],g=new Set((W_.alle+' '+(rolle!=='ground'?W_.luft:'')+' '+(!rolle||rolle==='ground'?W_.boden:'')).trim().split(/\s+/));for(const c in GESELL)g.add(GESELL[c].sp[0]);if(rolle!=='ground')for(const f in FIXWORT)g.add(f==='KOBRA'&&l==='en'?'cobra':FIXWORT[f][0]);if(!rolle||rolle==='ground')for(const w of('alpha bravo charlie delta echo golf mike november '+(l==='de'?'foxtrott':'foxtrot')).split(' '))g.add(w);return[...g]}
+export function grammatik(l,rolle){const W_=WL[l],g=new Set((W_.alle+' '+(rolle!=='ground'?W_.luft:'')+' '+(!rolle||rolle==='ground'?W_.boden:'')).trim().split(/\s+/));for(const c in GESELL)g.add(GESELL[c].sp[0]);if(rolle!=='ground')for(const f in FIXWORT)g.add(f==='KOBRA'&&l==='en'?'cobra':FIXWORT[f][0]);if(!rolle||rolle==='ground')for(const c of PLATZ.wege){const w=c==='X'||c==='Q'&&l==='de'?null:c==='J'&&l==='en'?'juliet':c==='F'&&l==='de'?'foxtrott':c==='J'&&l==='de'?'julia':c==='W'&&l==='de'?'whisky':WEGWORT[c].toLowerCase();if(w)g.add(w)}
+  // Bahnnummern dieses Flughafens, deutsch auch als Zahlwort in einem Stück
+  const E1=['','ein','zwei','drei','vier','fünf','sechs','sieben','acht','neun'],Z1=['','','zwanzig','dreißig'];for(const b in BAHN){const n=parseInt(b);if(l==='de'&&n>20&&n%10)g.add(E1[n%10]+'und'+Z1[n/10|0]);if(/C$/.test(b))g.add(l==='de'?'mitte':'center')}return[...g]}

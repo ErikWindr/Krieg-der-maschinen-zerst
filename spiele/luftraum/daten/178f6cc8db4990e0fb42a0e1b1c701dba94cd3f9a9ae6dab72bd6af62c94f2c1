@@ -1,6 +1,8 @@
-// Luftraum: Flughafen Falkenberg, Wegpunkte, Fluggesellschaften, Muster, Karriere. Alle Namen sind erfunden
+// Luftraum: Flughäfen, Wegpunkte, Fluggesellschaften, Muster, Karriere. Fluggesellschaften und Wegpunkte sind erfunden
 export const NM=1852,FT=.3048,KT=.514444;
-export const PLATZ={name:'Falkenberg',code:'EDKW',qnh:1016};
+// Der gerade geladene Flughafen. Intern liegt jede Landerichtung auf 270 Grad; kompass und wahr drehen für Anzeige, Funk und Sonne zurück
+export const PLATZ={};
+export const zuK=h=>{const v=((Math.round(h+PLATZ.kompass)%360)+360)%360;return v||360},vonK=h=>(((h-PLATZ.kompass)%360)+360)%360;
 // Flugzeugmuster: Maße in Metern, Leistung in Knoten und Fuß je Minute
 export const MUSTER={
   A20N:{name:'A320',l:37.6,s:35.8,r:1.98,mot:2,motR:1.15,vapp:136,vr:145,steig:2600,sink:2200,ktas:450,decke:390,wk:'M',heckH:11.8,pfeil:25,wl:'shark'},
@@ -29,15 +31,13 @@ export const CTR={poly:[[-78,52],[10,64],[82,46],[88,-18],[58,-60],[-20,-64],[-8
   rand:['SATIN','KARMA','VENUS','PIZZA','ZEBRA','PLUTO','SAMBA'],
   strecken:[['SATIN','LASER','PIZZA'],['KARMA','LASER','KOALA','PLUTO'],['VENUS','LASER','LOTUS','SAMBA'],['SAMBA','KOALA','KOBRA','PIZZA'],['ZEBRA','KOALA','LOTUS','SATIN'],['ZEBRA','KOBRA','PANDA','KARMA'],['PLUTO','TIGER','KOBRA','VENUS'],['PLUTO','KOALA','LASER','KARMA'],['PIZZA','KOBRA','TIGER','PLUTO'],['SATIN','LOTUS','KOALA','ZEBRA']],
   zufluss:[['SATIN','LOTUS'],['SAMBA','LOTUS'],['PLUTO','TIGER'],['ZEBRA','TIGER'],['PIZZA','KOBRA'],['VENUS','PANDA'],['KARMA','PANDA']],nachbar:['132.4','127.5','134.2','129.9']};
-export const FREQ={ground:'121.8',tower:'118.7',approach:'119.5',center:'132.4'};
+export const FREQ={};
 // ---------- Boden: x Osten, z Süden, Meter ----------
-export const BAHN={R:{n:'27R',z:-640,x0:1800,x1:-1800,b:60},L:{n:'27L',z:640,x0:1800,x1:-1800,b:60}};
-const K=[],E=[];export const KNOTEN={};
+export const BAHN={},KNOTEN={},KANTEN=[],STAND={};
+function falkenberg(){const E=KANTEN,K=[];for(const [n,g,z] of[['27R','09L',-640],['27L','09R',640]])BAHN[n]={n,geg:g,z,x0:1800,xs:1800,x1:-1800,b:60,an:true,ab:true,raus:[],auf:[]};
 const k=(n,x,z,o)=>{KNOTEN[n]={n,x,z,...o};K.push(n)},e=(a,b,w)=>E.push([a,b,w]);
-export const KANTEN=E;
-export const STAND={};
 const XV=[-1750,-1100,-900,-500,-300,100,300,500,900,1200,1750];
-for(const s of[-1,1]){const N=s<0?'N':'S',A=s<0?'A':'B',C=s<0?'C':'D',R=s<0?'R':'L';
+for(const s of[-1,1]){const N=s<0?'N':'S',A=s<0?'A':'B',C=s<0?'C':'D',R=s<0?'27R':'27L';
   // Parallelrollweg A oder B, Vorfeldrollweg C oder D
   XV.forEach((x,i)=>{k(A+x,x,s*440);if(i)e(A+XV[i-1],A+x,A)});
   const cx=[-900,...Array.from({length:10},(_,i)=>-405+i*90),900].concat([-500,500]).sort((a,b)=>a-b);
@@ -46,7 +46,7 @@ for(const s of[-1,1]){const N=s<0?'N':'S',A=s<0?'A':'B',C=s<0?'C':'D',R=s<0?'R':
   for(let i=0;i<10;i++){const x=-405+i*90,nr=(s<0?101:201)+i,gross=i===2||i===7;k('S'+nr,x,s*125,{stand:nr});STAND[nr]={nr,x,z:s*125,h:s<0?180:0,lane:C+x,gross,seite:N};e('S'+nr,C+x,'')}
   // Bahnverbindungen: 1 = volle Länge, 2 = Einmündung, 3 bis 5 Schnellabrollwege, 6 = Bahnende
   const v=[[1,1750,1750,1],[2,1200,1200,1],[3,100,300,0],[4,-500,-300,0],[5,-1100,-900,0],[6,-1750,-1750,1]];
-  for(const [nr,xt,xr,g] of v){const h='H'+A+nr,r='R'+A+nr,f=g?.0:.42;k(h,xt+(xr-xt)*f,s*(g?535:524),{halt:R,rw:A+nr});k(r,xr,s*640,{bahn:R,rw:A+nr});e(A+xt,h,A+nr);e(h,r,A+nr)}}
+  for(const [nr,xt,xr,g] of v){const h='H'+A+nr,r='R'+A+nr,f=g?.0:.42;k(h,xt+(xr-xt)*f,s*(g?535:524),{halt:R,rw:A+nr});k(r,xr,s*640,{bahn:R,zone:R,rw:A+nr});e(A+xt,h,A+nr);e(h,r,A+nr);if(nr>2)BAHN[R].raus.push({x:xr,h,w:A+xt,p:[],rw:A+nr,v:nr<6?13:7});if(nr===1)BAHN[R].auf.push({x:xr,h,p:[]})}}
 // Verbindung Nord-Süd
 e('C-900','D-900','M');e('C900','D900','N');
 // Frachtvorfeld nördlich der Nordbahn: nur über die Bahn erreichbar
@@ -54,10 +54,18 @@ k('G1750',1750,-840);k('G1100',1100,-840);k('G700',700,-840);k('G-900',-900,-840
 for(let i=0;i<4;i++){const x=760+i*100,nr=301+i;k('G'+x,x,-840)}
 const gx=[-1750,-900,700,760,860,960,1060,1100,1750];gx.forEach((x,i)=>{if(i)e('G'+gx[i-1],'G'+x,'G')});
 for(let i=0;i<4;i++){const x=760+i*100,nr=301+i;k('S'+nr,x,-965,{stand:nr});STAND[nr]={nr,x,z:-965,h:0,lane:'G'+x,gross:1,seite:'F',fracht:1};e('S'+nr,'G'+x,'')}
-k('HG1',1750,-745,{halt:'R',rw:'G1'});e('G1750','HG1','G1');e('HG1','RA1','G1');
-k('HG5',-900,-745,{halt:'R',rw:'G5'});e('G-900','HG5','G5');e('HG5','RA5','G5');
-export const ROLLWEGE=['A','B','C','D','E','F','G','M','N'];
-export const WEGWORT={A:'Alpha',B:'Bravo',C:'Charlie',D:'Delta',E:'Echo',F:'Foxtrot',G:'Golf',M:'Mike',N:'November'};
+k('HG1',1750,-745,{halt:'27R',rw:'G1'});e('G1750','HG1','G1');e('HG1','RA1','G1');
+k('HG5',-900,-745,{halt:'27R',rw:'G5'});e('G-900','HG5','G5');e('HG5','RA5','G5');BAHN['27R'].auf.push({x:1750,h:'HG1',p:[]});for(const n in STAND)STAND[n].br=!STAND[n].fracht}
+export const WEGWORT={A:'Alpha',B:'Bravo',C:'Charlie',D:'Delta',E:'Echo',F:'Foxtrot',G:'Golf',H:'Hotel',I:'India',J:'Juliett',K:'Kilo',L:'Lima',M:'Mike',N:'November',O:'Oscar',P:'Papa',Q:'Quebec',R:'Romeo',S:'Sierra',T:'Tango',U:'Uniform',V:'Victor',W:'Whiskey',X:'X-Ray',Y:'Yankee',Z:'Zulu'};
+export const FALKENBERG={id:'falkenberg',name:'Falkenberg',staat:'Übungsflughafen, erfunden',code:'EDKW',ruf:{de:'Falkenberg',en:'Falkenberg'},H:58,wahr:0,kompass:0,qnh:1016,freq:{ground:'121.8',tower:'118.7',approach:'119.5',center:'132.4'},bereich:[-1900,-1010,1900,700]};
+export const PLAETZE=[['falkenberg','Falkenberg','Übungsflughafen'],['leipzig','Leipzig/Halle','Deutschland'],['dresden','Dresden','Deutschland'],['berlin','Berlin Brandenburg','Deutschland'],['frankfurt','Frankfurt am Main','Deutschland'],['muenchen','München','Deutschland'],['newyork','New York John F. Kennedy','USA'],['losangeles','Los Angeles','USA'],['london','London Heathrow','Großbritannien'],['paris','Paris Charles de Gaulle','Frankreich'],['dubai','Dubai','Vereinigte Arabische Emirate'],['tokio','Tokio Haneda','Japan']];
+const nachher=[];export const beiWechsel=f=>{nachher.push(f);f()};
+// Flughafen einsetzen: J kommt aus plaetze/*.json, ohne J gilt Falkenberg
+export function platzSetzen(J){for(const o of[PLATZ,BAHN,KNOTEN,STAND])for(const q in o)delete o[q];KANTEN.length=0;const P=J||FALKENBERG;for(const q of['id','name','staat','code','ruf','H','wahr','kompass','qnh'])PLATZ[q]=P[q];Object.assign(FREQ,P.freq);PLATZ.bereich=P.bereich||P.grenze;PLATZ.quer=P.quer||[];PLATZ.daten=J||null;
+  if(!J)falkenberg();else{const N=J.knoten.map((_,i)=>'k'+i);for(const s of[...J.staende,...J.rest])N[s[1]]='S'+s[0];J.knoten.forEach(([x,z,b,h],i)=>{const o=KNOTEN[N[i]]={n:N[i],x,z};if(b){if(h)o.halt=b;else o.zone=b}});for(const [a,b,w] of J.kanten)KANTEN.push([N[a],N[b],w]);
+    J.staende.forEach(([nr,i,l,h,g,f,b])=>{const o=KNOTEN[N[i]];o.stand=nr;STAND[nr]={nr,x:o.x,z:o.z,h,lane:N[l],gross:g,fracht:f||undefined,br:!!b}});J.rest.forEach(([nr,i])=>{KNOTEN[N[i]].stand=nr});
+    for(const b of J.bahnen){const V=e=>({...e,h:N[e.h],...(e.w!==undefined?{w:N[e.w]}:{})});BAHN[b.n]={...b,raus:b.raus.map(V),auf:b.auf.map(V)};for(const e of b.raus){const h=KNOTEN[N[e.h]];h.rw=h.rw||e.rw||''}}}
+  const w=new Set();for(const [,,n] of KANTEN)if(n&&!/\d/.test(n))for(const c of n)w.add(c);PLATZ.wege=[...w];for(const f of nachher)f()}
 // ---------- Karriere ----------
 // n: Flüge, takt: Sekunden zwischen zwei Flügen, zeit: Tageszeit, wetter: klar|wolkig|regen|nebel|gewitter
 const S=(t,x,o)=>({titel:t,text:x,zeit:12,wetter:'klar',tower:0,cross:0,lesefehler:0,notfall:0,...o});
@@ -90,3 +98,5 @@ export const KARRIERE={
   S('Funkmissverständnisse','Hör genau hin, was zurückgelesen wird.',{n:16,takt:45,zu:.3,ab:.2,lesefehler:.12}),
   S('Voller Sektor','Zweiundzwanzig Flüge und ein Notsinkflug.',{n:22,takt:38,zu:.3,ab:.2,lesefehler:.07,notfall:1})]}};
 export const RANG=[[0,'Trainee'],[4,'Assistent'],[10,'Lotse'],[18,'Lotse mit Berechtigung'],[28,'Senior-Lotse'],[40,'Schichtleiter'],[54,'Wachleiter'],[68,'Chef der Flugsicherung']];
+
+platzSetzen(null);

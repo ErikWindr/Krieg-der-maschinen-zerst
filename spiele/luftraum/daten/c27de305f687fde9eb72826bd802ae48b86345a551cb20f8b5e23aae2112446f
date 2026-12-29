@@ -1,0 +1,74 @@
+import math
+from shapely.geometry import box
+def reihe(K,KA,st,x0,x1,z,zl,h,n,name,g=0,**kw):
+    """Standreihe: Stände auf z, Rollgasse auf zl; h Nasenrichtung"""
+    a=[]
+    for i in range(n):
+        x=x0+(x1-x0)*(i/(n-1) if n>1 else 0);p=f'p{name}{i}';l=f'n{name}{i}';K[p]=(x,z);K[l]=(x,zl);st[p]=dict(h=h,r=38 if g==1 or g=='m' and i%3==1 else 20,name=f'{name}{i+1}',typ=kw.get('typ','gate'),br=kw.get('br',True));KA.append([p,l,'']);
+        if i:KA.append([a[-1],l,kw.get('weg','')])
+        a.append(l)
+    return a
+def nah(K,x,z,aus=()):return min((k for k in K if k[0]=='n' and k not in aus),key=lambda k:math.hypot(K[k][0]-x,K[k][1]-z))
+
+def weg(K,KA,name,P,w=''):
+    for i,p in enumerate(P):
+        K[f'n{name}w{i}']=p
+        if i:KA.append([f'n{name}w{i-1}',f'n{name}w{i}',w])
+def loesche(K,KA,st,wenn):
+    for k in [k for k in st if wenn(*K[k],st[k])]:st.pop(k);K.pop(k)
+    KA[:]=[e for e in KA if e[0] in K and e[1] in K]
+def senk(K,KA,st,x,z0,z1,zahl,seite,off,lane,name,g='m',unten=None):
+    """Stände an einem Finger in Nord-Süd-Richtung; seite −1: westlich, Nase nach Osten"""
+    L=[]
+    for i in range(zahl):
+        z=z0+(z1-z0)*i/(zahl-1);p=f'p{name}{i}';l=f'n{name}{i}';K[p]=(x+seite*off,z);K[l]=(x+seite*lane,z);st[p]=dict(h=90 if seite<0 else 270,r=38 if g==1 or g=='m' and i%3==1 else 20,name=f'{name}{i+1}',typ='gate',br=True);KA.append([p,l,''])
+        if L:KA.append([L[-1],l,''])
+        L.append(l)
+    if unten is not None:K[f'n{name}u']=(x+seite*lane,unten);KA.append([min(L,key=lambda k:abs(K[k][1]-unten)),f'n{name}u',''])
+    return L
+def berlin(K,KA,st,B,lok,d):
+    loesche(K,KA,st,lambda x,z,s:not('argo' in s['name'] or s['typ']=='cargo'))
+    S=-130;ab=lambda L,x:KA.append([L,x,''])
+    H=senk(K,KA,st,S,-800,-222,11,-1,46,122,'B')
+    weg(K,KA,'bm',[(S-122,-511),(-640,-511)]);
+    N=reihe(K,KA,st,-420,-150,-904,-982,180,5,'A');weg(K,KA,'an',[K[N[0]],(-640,-982)])
+    I=reihe(K,KA,st,-420,-316,-816,-742,0,3,'A1');KA.append([I[-1],H[1],'']);weg(K,KA,'ai',[K[I[0]],(-640,-742)])
+    O=reihe(K,KA,st,-420,-150,-116,-40,0,5,'C');weg(K,KA,'cn',[K[O[0]],(-640,-40)])
+    J=reihe(K,KA,st,-420,-316,-206,-280,180,3,'C1');KA.append([J[-1],H[-2],'']);weg(K,KA,'ci',[K[J[0]],(-640,-280)])
+    return dict(term=[box(S-16,-872,S+22,-148),box(-452,-876,S,-846),box(-452,-174,S,-144),box(S+16,-700,-52,-320)],beton=[box(-470,-1010,S,-15)])
+def leipzig(K,KA,st,B,lok,d):
+    for q,(z,l) in enumerate(((1400,1320),(1610,1530))):
+        R=reihe(K,KA,st,-370,860,z,l,180,15,'Fracht'+'AB'[q],g=1,typ='cargo',br=False)
+        weg(K,KA,'fw'+str(q),[K[R[0]],(-405,l),(-405,1320 if q else 1150)]);weg(K,KA,'fo'+str(q),[K[R[-1]],(885,l),(885,1320 if q else 1150)])
+    L=[]
+    for i,(la,lo,h,t,n) in enumerate(s for s in d['st'] if 'Gate 1' in s[4] and int(s[4].split()[-1])>120):
+        x,z=lok(la,lo);a=math.radians((h+270-B['26R'].get('th',266.0))%360);v=(math.sin(a),-math.cos(a));K[f'pg{i}']=(x,z);K[f'ng{i}']=(x-v[0]*72,z-v[1]*72);st[f'pg{i}']=dict(h=math.degrees(a)%360,r=20,name=n,typ='gate',br=i<6);KA.append([f'pg{i}',f'ng{i}',''])
+        if L:KA.append([L[-1],f'ng{i}',''])
+        L.append(f'ng{i}')
+    for e in(L[0],L[-1]):KA.append([e,nah(K,*K[e],aus=set(L)),''])
+    return dict(beton=[box(-420,1262,900,1700)])
+def frankfurt(K,KA,st,B,lok,d):
+    loesche(K,KA,st,lambda x,z,s:480<x<2010 and -2090<z<-1640)
+    T=[box(620,-2090,2060,-2036),box(2090,-1905,2560,-1850)]
+    for i,x in enumerate((900,1320,1740)):
+        T.append(box(x-17,-2050,x+17,-1750))
+        for s in(-1,1):senk(K,KA,st,x,-1990,-1766,5,s,46,122,'ABC'[i]+('W' if s<0 else 'O'),unten=-1560)
+    return dict(term=T,beton=[box(600,-2040,2040,-1640)])
+EX=dict(berlin=berlin,leipzig=leipzig,frankfurt=frankfurt)
+# Umland: Wasserflächen und Hochhäuser (Breite, Länge, Radius, Zahl, Höhe), einzelne hohe Bauten (Breite, Länge, Höhe, Art)
+UM=dict(
+ leipzig=dict(sky=[(51.340,12.378,900,40,60)],spitzen=[(51.3378,12.3792,142,'haus')]),
+ dresden=dict(sky=[(51.050,13.738,1300,60,40)],spitzen=[(51.0402,13.8431,252,'turm')],berge=1.3),
+ berlin=dict(sky=[(52.520,13.405,2600,130,75)],spitzen=[(52.5208,13.4094,368,'turm')]),
+ frankfurt=dict(sky=[(50.112,8.672,700,70,190)],spitzen=[(50.1107,8.6742,259,'haus'),(50.1125,8.6722,257,'haus'),(50.1351,8.6552,337,'turm')],berge=1.5),
+ muenchen=dict(sky=[(48.139,11.576,1800,60,45)],spitzen=[(48.1745,11.5537,291,'turm')],berge=1.6),
+ london=dict(sky=[(51.513,-.083,900,70,200),(51.504,-.018,600,50,190),(51.50,-.13,2600,80,60)],spitzen=[(51.5045,-.0865,310,'spitz')],berge=.6),
+ paris=dict(sky=[(48.891,2.238,700,60,170),(48.87,2.34,3200,90,35)],spitzen=[(48.8584,2.2945,330,'gitter')],berge=.5),
+ newyork=dict(sky=[(40.754,-73.980,1500,170,230),(40.709,-74.010,900,110,240),(40.690,-73.985,800,50,140)],spitzen=[(40.7484,-73.9857,443,'spitz'),(40.7127,-74.0134,541,'spitz'),(40.7644,-73.9747,472,'haus')],berge=.25,
+  wasser=[[(40.6392,-73.8330),(40.6440,-73.8230),(40.6330,-73.8030),(40.6215,-73.7820),(40.6165,-73.7830),(40.6170,-73.7720),(40.6235,-73.7665),(40.6330,-73.7520),(40.6250,-73.7480),(40.6060,-73.7620),(40.5900,-73.7800),(40.5780,-73.8450),(40.5850,-73.8900),(40.6150,-73.9000),(40.6350,-73.8700)],[(40.572,-73.70),(40.574,-73.95),(40.50,-74.05),(40.36,-74.05),(40.36,-73.60),(40.57,-73.55)]]),
+ losangeles=dict(sky=[(34.050,-118.255,800,75,200),(34.058,-118.417,500,30,120)],spitzen=[(34.0510,-118.2544,310,'haus'),(34.0502,-118.2596,335,'spitz')],berge=1.9,
+  wasser=[[(33.990,-118.480),(33.960,-118.4535),(33.940,-118.4425),(33.918,-118.4320),(33.885,-118.4140),(33.840,-118.3950),(33.700,-118.40),(33.700,-118.90),(34.030,-118.90),(34.025,-118.55)]]),
+ dubai=dict(sky=[(25.205,55.272,900,80,230),(25.260,55.300,1500,70,60),(25.080,55.140,900,60,240)],spitzen=[(25.1972,55.2744,828,'spitz')],berge=.12,
+  wasser=[[(25.300,55.335),(25.288,55.310),(25.262,55.262),(25.225,55.235),(25.120,55.110),(25.30,54.95),(25.55,55.25),(25.36,55.38),(25.33,55.36)]]),
+ tokio=dict(sky=[(35.660,139.750,2200,150,150),(35.690,139.693,700,60,200),(35.455,139.632,700,40,140)],spitzen=[(35.6586,139.7454,333,'gitter'),(35.7101,139.8107,634,'turm')],berge=.8,
+  wasser=[[(35.5290,139.7905),(35.5325,139.7780),(35.5330,139.7560),(35.5200,139.7520),(35.4900,139.7600),(35.4500,139.6900),(35.3500,139.6700),(35.3200,139.8500),(35.4800,139.9800),(35.6200,139.9700),(35.6330,139.8700),(35.6200,139.8100),(35.5900,139.7780),(35.5750,139.7820),(35.5660,139.7930),(35.5450,139.8060),(35.5440,139.8290),(35.5290,139.8160),(35.5150,139.8050)]]))
