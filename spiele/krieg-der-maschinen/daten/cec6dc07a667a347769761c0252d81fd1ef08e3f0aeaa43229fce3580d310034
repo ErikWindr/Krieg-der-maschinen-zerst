@@ -1,0 +1,142 @@
+import * as LB from './stufen.js';
+// Vier weitere Spielmodi, allein und online: Aufrüstung, Beutezug, Abrissrausch und Waffenrennen.
+// Der Gastgeber führt Zeit, Gegenstände und Wertung, jeder Spieler rechnet seine eigenen Vorteile und Punkte
+import {THREE,V,rnd,wahl,scene,cam} from './kern.js';
+import {R,W,STAT,tut} from './bauten.js';
+import {GEG,neu,ort} from './gegner.js';
+import {hoehe,WY,strassen} from './gelaende.js';
+import {VIERTEL} from './eroberung.js';
+import {ARS} from './klassen.js';
+import * as fx from './fx.js';
+import {DU,beginnen as duAn,weg as duWeg,runde as duRunde,lebende as duLeben} from './duell.js';
+import {MASCH} from './findling.js';
+const $=i=>document.getElementById(i),kl=(x,a,b)=>Math.max(a,Math.min(b,x)),zahl=n=>Math.floor(n).toLocaleString('de-DE');
+export const uhr=t=>{t=Math.max(0,Math.ceil(t));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
+export const MODUS={
+  duell:{n:'Transformer gegen Transformer',k:'Schalte die gegnerischen Maschinen aus, bevor sie dich zerlegen',
+    t:'Zwei Maschinen, eine Stadt. Allein kommt Runde für Runde ein neuer Gegner vom Himmel: erst einer, ab Runde vier zwei, ab Runde acht drei gleichzeitig. Sie zielen besser und halten mehr aus, je weiter du kommst. Nach jeder Runde repariert sich deine Maschine zur Hälfte, und der Spezialangriff ist wieder bereit. Online bis zu vier Spieler, jeder gegen jeden.',ziel:'Runde'},
+  auf:{n:'Aufrüstung',k:'Wellen überstehen und nach jeder Welle eine von drei Verbesserungen wählen',
+    t:'Du beginnst mit deiner Klasse und wirst mit jeder Welle stärker: Nach jeder Welle wählst du eine von drei zufälligen Verbesserungen. Sie lassen sich stapeln und verstärken sich gegenseitig, jede Runde läuft anders. Online kämpft ihr gemeinsam, jeder baut sich seine eigene Ausrüstung.',ziel:'Welle'},
+  beute:{n:'Beutezug',k:'Beute suchen, Rucksack füllen und lebend zum Abflug bringen',
+    t:'In der Stadt stehen Kisten, bewacht von Kampfmaschinen. Was du einsammelst, gehört dir erst, wenn du damit einen Abflugpunkt erreichst und acht Sekunden durchhältst. Fällst du vorher, bleibt der Beutel liegen, und jeder kann ihn holen. Mit dem Gewinn baust du deine Ausrüstung dauerhaft aus. Online sucht ihr zusammen, abgerechnet wird einzeln.',ziel:'Bestes Ergebnis'},
+  rausch:{n:'Abrissrausch',k:'Drei Minuten so viel zerstören wie möglich, je länger die Serie, desto mehr Punkte',
+    t:'Du bist der Transformer, und die Uhr läuft. Jede Tonne Schutt gibt Punkte, und solange es weiter kracht, steigt der Faktor bis auf das Zehnfache. Leuchtende Kugeln laden den Spezialangriff, verdoppeln Punkte oder schenken Zeit. Online bis zu vier Spieler gegeneinander.',ziel:'Rekord'},
+  renn:{n:'Waffenrennen',k:'Jeder Abschuss bringt die nächste Waffe, wer alle durch hat, gewinnt',
+    t:'Alle beginnen mit derselben Waffe. Jeder Abschuss tauscht sie gegen die nächste, bis zum Vorschlaghammer ganz am Schluss. Allein geht es gegen Kampfmaschinen und die Uhr, online jeder gegen jeden.',ziel:'Bestzeit'}};
+export const RENN=[3,21,12,20,11,9,24,16,23,10,1,0,14,17,25,15,22,13,19,4];
+export const MO={an:false,netz:false,art:'',t:0,dauer:0,P:new Map(),d:[],z:[],f:null,pk:{},erg:'',ende:0};
+let H={};export const haken=h=>{H=h};
+// ---------- Spielstand ----------
+const LEER=()=>({v:1,duell:0,auf:0,rausch:0,renn:0,beute:0,konto:0,ges:0,up:{}});let sp=LEER();
+try{const o=JSON.parse(localStorage.getItem('abbruch-modi')||'null');if(o?.v===1)sp={...LEER(),...o,up:{...o.up}}}catch{}
+const sichern=()=>{try{localStorage.setItem('abbruch-modi',JSON.stringify(sp))}catch{}};
+export const stand=()=>sp;
+export const rekordText=a=>a=='duell'?(sp.duell?'Rekord: Runde '+sp.duell:'Noch kein Rekord'):a=='auf'?(sp.auf?'Rekord: Welle '+sp.auf:'Noch kein Rekord'):a=='rausch'?(sp.rausch?'Rekord: '+zahl(sp.rausch)+' Punkte':'Noch kein Rekord'):a=='renn'?(sp.renn?'Bestzeit: '+uhr(sp.renn):'Noch keine Bestzeit'):(sp.beute?'Bestes Ergebnis: '+zahl(sp.beute):'Noch nichts herausgebracht')+', Vorrat: '+zahl(sp.konto);
+// ---------- Werkstatt des Beutezugs ----------
+export const WERK=[['sack','Rucksack','zwei Plätze mehr',120,6],['weste','Schutzweste','beginnt mit 20 Punkten mehr',100,5],['hand','Schnelle Hände','Kisten gehen 15 % schneller auf',90,5],['funk','Funkgerät','Abflug eine Sekunde früher',150,4],['waffe','Scharfe Munition','+6 % Schaden',140,8],['glueck','Spürnase','häufiger seltene Beute',160,5]];
+const wk=k=>sp.up[k]||0;export const werkPreis=k=>{const a=WERK.find(a=>a[0]==k);return wk(k)>=a[4]?0:Math.round(a[3]*Math.pow(1.6,wk(k))/10)*10};
+export function werkKauf(k){const c=werkPreis(k);if(!c||sp.konto<c)return false;sp.konto-=c;sp.up[k]=wk(k)+1;sichern();return true}
+// ---------- Verbesserungen der Aufrüstung ----------
+const ST=['Gewöhnlich','Selten','Legendär'];
+const PERK={
+  scha:[0,'Harte Kerne','+18 % Schaden',9],nach:[0,'Flinke Finger','Nachladen 18 % schneller',5],lauf:[0,'Leichtes Gepäck','8 % schneller laufen',5],panz:[0,'Verstärkte Platten','11 % weniger Schaden',6],west:[0,'Nachschub','Volle Weste zu Beginn jeder Welle',1],heil:[0,'Feldsanitäter','heilt laufend 1,2 Punkte je Sekunde',5],spar:[0,'Tiefe Taschen','jeder fünfte Schuss kostet keine Munition',3],
+  krit:[1,'Schwachstellen','10 % Chance auf dreifachen Schaden',5],saug:[1,'Blutzoll','jeder Abschuss heilt 9 Punkte',4],spre:[1,'Sprengkerne','8 % der Treffer explodieren',4],ruhe:[1,'Ruhige Hand','zielt 25 % genauer',3],spru:[1,'Sprungfedern','35 % höher springen, kein Fallschaden',2],
+  kett:[2,'Kettenreaktion','Ausgeschaltete Gegner explodieren',3],droh:[2,'Begleitdrohne','schwebt neben dir und schießt mit',4],blit:[2,'Gewitter','alle 7 Sekunden schlägt der Blitz in drei Gegner ein',3],lebe:[2,'Zweite Luft','rettet dich einmal vor dem Aus',9]};
+const pk=k=>MO.pk[k]||0;
+function rechnen(){const w=MO.art=='beute';MO.f={scha:w?1+.06*wk('waffe'):1+.18*pk('scha'),lad:Math.pow(.82,pk('nach')),tempo:1+.08*pk('lauf'),schutz:Math.pow(.89,pk('panz')),spar:.2*pk('spar'),krit:.10*pk('krit'),streu:Math.pow(.75,pk('ruhe')),sprung:pk('spru')?1+.17*Math.min(2,pk('spru')):1,fall:pk('spru')>0}}
+let AN=null,neuW=0;
+function angebot(){if(MO.art!='auf')return;const w=GEG.welle||0,l=[],frei=Object.keys(PERK).filter(k=>pk(k)<PERK[k][3]);while(l.length<3&&frei.length>l.length){const s=Math.random(),st=s<.07+w*.008?2:s<.34+w*.012?1:0,c=frei.filter(k=>PERK[k][0]==st&&!l.includes(k)),k=wahl(c.length?c:frei.filter(k=>!l.includes(k)));l.push(k)}if(!l.length)return;AN={l,off:(AN?.off||0)+1};karten()}
+function karten(){const e=$('mokart');e.hidden=!AN;if(!AN)return;$('mok').replaceChildren(...AN.l.map((k,i)=>{const [s,n,t]=PERK[k],b=document.createElement('button');b.className='mk s'+s;const a=(x,c)=>{const q=document.createElement(x);q.textContent=c;b.append(q)};a('i',String(i+1));a('em',ST[s]+(pk(k)?', Stufe '+(pk(k)+1):''));a('b',n);a('span',t);b.onclick=()=>nehmen(i);return b}));$('mow').textContent=(neuW>0?'4 würfelt neu, noch '+neuW+'-mal. ':'')+(AN.off>1?'Danach wartet noch eine Auswahl.':'')}
+function nehmen(i){if(!AN)return;const k=AN.l[i];if(!k)return;MO.pk[k]=pk(k)+1;rechnen();const n=AN.off-1;AN=null;fx.piep(cam.position,1400);H.hinweis(PERK[k][1]+', Stufe '+pk(k));if(k=='west')H.S.ru=100;if(n>0){angebot();if(AN)AN.off=n}karten()}
+addEventListener('keydown',e=>{if(!AN||!MO.an||H.offen?.())return;const m=/^(?:Digit|Numpad)([1-4])$/.exec(e.code);if(!m)return;e.preventDefault();e.stopImmediatePropagation();if(m[1]=='4'){if(neuW>0){neuW--;const o=AN.off;AN=null;angebot();if(AN)AN.off=o;karten()}}else nehmen(m[1]-1)},true);
+export function welleVorbei(){if(MO.an&&MO.art=='auf'){angebot();if(pk('west'))H.S.ru=100;H.auffuellen(1)}}
+// Eigener Treffer: Schaden mit allen Verbesserungen
+let innen=false;
+export function staerke(g,p,s){if(!MO.an||!MO.f||innen)return s;MO.lt=p.clone();s*=MO.f.scha;if(MO.f.krit&&Math.random()<MO.f.krit){s*=3;H.marke(true)}if(pk('spre')&&Math.random()<.08*pk('spre')){const q=p.clone();setTimeout(()=>MO.an&&H.knallen(q,1.5,70+20*pk('spre'),{brand:false}),0)}return s}
+export function abschuss(p){if(!MO.an)return;const S=H.S;if(pk('saug')&&!S.tot)S.hp=Math.min(100,S.hp+9*pk('saug'));if(pk('kett')&&(p||MO.lt)){const q=(p||MO.lt).clone();if(q.distanceTo(S.pos)>4)setTimeout(()=>MO.an&&H.knallen(q,2.2+.5*pk('kett'),120+60*pk('kett'),{brand:false}),90)}}
+export function rettung(){if(!MO.an||!pk('lebe'))return false;MO.pk.lebe--;const S=H.S;S.hp=60;S.ru=50;S.schutz=2.5;S.tot=0;fx.druckTon?.(S.pos,1.2);H.gross('Zweite Luft','Noch einmal davongekommen');for(const g of GEG.liste)if(!g.tot&&g.p1.distanceTo(S.pos)<14){g.letzter=H.id();g.punkt(g.p1.clone(),120)}return true}
+// Begleitdrohne und Gewitter
+let dr=null,drT=0,blT=0;
+function helfer(dt){const S=H.S,n=pk('droh');if(!n||S.tot){if(dr)dr.visible=false}else{if(!dr){dr=new THREE.Group();const m=new THREE.MeshStandardMaterial({color:0x2c3136,roughness:.4,metalness:.7}),l=new THREE.MeshStandardMaterial({color:0x0a2030,emissive:0x35c8ff,emissiveIntensity:2.4});dr.add(new THREE.Mesh(new THREE.SphereGeometry(.13,18,12),m));const r=new THREE.Mesh(new THREE.TorusGeometry(.19,.022,8,28),m);r.rotation.x=Math.PI/2;dr.add(r);const a=new THREE.Mesh(new THREE.SphereGeometry(.05,12,8),l);a.position.z=.11;dr.add(a);scene.add(dr)}dr.visible=true;dr.scale.setScalar(.55);const t=performance.now()/1000,sy=Math.sin(S.yaw),cy=Math.cos(S.yaw),re=1.15+Math.sin(t*.7)*.2,vo=1.75+Math.cos(t*.9)*.25,z=S.pos.clone().add(V(cy*re-sy*vo,.95+Math.sin(t*2.1)*.09,-sy*re-cy*vo));dr.position.lerp(z,Math.min(1,dt*6));
+    if((drT-=dt)<=0){drT=.55/Math.sqrt(n);let b=null,bd=42;for(const g of GEG.liste){if(g.tot)continue;const d=g.p1.distanceTo(dr.position);if(d<bd&&frei(dr.position,g.p1,g)){bd=d;b=g}}if(b){dr.lookAt(b.p1);b.letzter=H.id();innen=true;try{tut(1,()=>b.punkt(b.p1.clone(),13+7*n))}finally{innen=false}H.spur(dr.position.clone(),b.p1.clone());fx.waffe?.(13)}}}
+  if(pk('blit')&&!S.tot&&(blT-=dt)<=0){blT=7;const l=GEG.liste.filter(g=>!g.tot&&g.p1.distanceTo(S.pos)<55).sort((a,b)=>a.p1.distanceTo(S.pos)-b.p1.distanceTo(S.pos)).slice(0,3);for(const g of l){H.blitz(g.p1.clone().add(V(rnd(-3,3),34,rnd(-3,3))),g.p1.clone());g.letzter=H.id();innen=true;try{tut(1,()=>g.punkt(g.p1.clone(),70+50*pk('blit')))}finally{innen=false}}if(l.length)fx.knistern?.(l[0].p1,1);else blT=1}}
+const frei=(a,b,g)=>{const d=b.clone().sub(a),l=d.length();const h=W.castRay(new R.Ray(a,d.divideScalar(l)),l-1,true,undefined,undefined,undefined,g?.rb,k=>!k.isSensor());return !h};
+// ---------- Abrissrausch: Wem gehört der Schutt? Dem nächsten Einschlag, sonst dem Transformer daneben ----------
+const ein=[];export function einschlag(p,von){if(!MO.an||MO.art!='rausch')return;ein.push({x:p.x,y:p.y,z:p.z,von,t:performance.now()});if(ein.length>60)ein.shift()}
+const RA={E:0,ruhig:0,pt:0,x2:0,sum:0,meins:0,max:1};
+const faktor=()=>1+Math.min(9,Math.floor(Math.sqrt(RA.E/14)));
+function meins(p){if(!MO.netz)return true;const n=performance.now();let b=null,bd=48;for(const e of ein){if(n-e.t>14e3)continue;const d=Math.hypot(e.x-p.x,e.z-p.z);if(d<bd){bd=d;b=e.von}}for(const s of H.leute())if(!s.tot){const d=Math.hypot(s.p.x-p.x,s.p.z-p.z);if(d<9&&d<bd){bd=d;b=s.id}}return b===H.id()}
+STAT.teil=(p,mir)=>{if(!MO.an||MO.art!='rausch'||MO.ende||!mir)return;const t=p.m/1000;RA.meins=performance.now();RA.ruhig=0;RA.E=Math.min(1400,RA.E+Math.min(t,9));RA.sum+=t*10*faktor()*(RA.x2>0?2:1)};
+export function eingestuerzt(n){if(MO.an&&MO.art=='rausch'&&performance.now()-RA.meins<2500){const b=400*faktor()*(RA.x2>0?2:1);RA.sum+=b;H.gross(n&&n.length<26?n+' gefallen':'Eingestürzt','+'+zahl(b)+' Punkte',1.8)}}
+// ---------- Gegenstände in der Stadt ----------
+const ART={gruen:{n:'Metallkiste',f:0x5fae5a,h:1},blau:{n:'Elektronik',f:0x3d8fff,h:1.3},gold:{n:'Maschinenkern',f:0xffb52e,h:2.2},sack:{n:'Beutel',f:0xe8e2d0,h:.8},x2:{n:'Doppelte Punkte',f:0xffc02e},lad:{n:'Spezialangriff geladen',f:0x4ad0ff},zeit:{n:'Zwölf Sekunden mehr',f:0x64ff8a}};
+const BI=new Map();let geoK,geoD,geoS,nr=0;
+function bauDing(d){geoK=geoK||new THREE.BoxGeometry(1.15,.62,.74);geoD=geoD||new THREE.BoxGeometry(1.19,.09,.78);geoS=geoS||new THREE.IcosahedronGeometry(.75,2);const a=ART[d.art],g=new THREE.Group(),l=new THREE.MeshStandardMaterial({color:a.f,emissive:a.f,emissiveIntensity:1.5,roughness:.4});
+  if(a.h){const m=new THREE.MeshStandardMaterial({color:d.art=='sack'?0x6b5b41:0x3b4148,roughness:.7,metalness:d.art=='sack'?0:.45}),k=new THREE.Mesh(geoK,m),q=new THREE.Mesh(geoD,m);k.position.y=.31;q.position.y=.66;k.castShadow=q.castShadow=k.receiveShadow=true;g.add(k,q);for(const s of[-1,1]){const x=new THREE.Mesh(new THREE.BoxGeometry(.05,.5,.785),l);x.position.set(s*.42,.32,0);g.add(x)}const x=new THREE.Mesh(new THREE.BoxGeometry(.30,.06,.80),l);x.position.y=.70;g.add(x);g.position.set(d.x,hoehe(d.x,d.z)+.12,d.z);g.rotation.y=d.x*3.1}
+  else{const x=new THREE.Mesh(geoS,l);g.add(x);g.position.set(d.x,hoehe(d.x,d.z)+2.4,d.z);g.userData.dreh=1}
+  const s=saeule(a.f,a.h?9:22,a.h?.16:.5);g.add(s);scene.add(g);return g}
+function saeule(f,h,r){const g=new THREE.CylinderGeometry(r,r*1.15,h,14,1,true);g.translate(0,h/2,0);const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:f,transparent:true,opacity:.20,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}));m.userData.keinAO=true;return m}
+function bilder(){const da=new Set();for(const d of MO.d){da.add(d.id);if(!BI.has(d.id))BI.set(d.id,bauDing(d))}for(const [i,g] of BI)if(!da.has(i)){scene.remove(g);BI.delete(i)}
+  for(const z of MO.z){const k='z'+z.id;da.add(k);if(!BI.has(k)){const g=new THREE.Group(),r=new THREE.Mesh(new THREE.RingGeometry(7.4,8,48),new THREE.MeshBasicMaterial({color:0x50ff90,transparent:true,opacity:.75,side:THREE.DoubleSide,depthWrite:false}));r.rotation.x=-Math.PI/2;r.position.y=.25;g.add(r,saeule(0x50ff90,120,2.2));g.position.set(z.x,hoehe(z.x,z.z),z.z);scene.add(g);BI.set(k,g)}}
+  for(const [i,g] of BI)if(typeof i=='string'&&!da.has(i)){scene.remove(g);BI.delete(i)}for(const g of BI.values())if(g.userData.dreh)g.rotation.y=performance.now()/600}
+function stelle(mx,mz,r0,r1){for(let i=0;i<40;i++){const l=strassen(),s=wahl(l),u=rnd(.12,.88),e=wahl([-1,1]),x=s.x0+(s.x1-s.x0)*u+(s.q?0:e*(s.b+1.7)),z=s.z0+(s.z1-s.z0)*u+(s.q?e*(s.b+1.7):0),d=Math.hypot(x-mx,z-mz);if(d<r0||d>r1||hoehe(x,z)<WY+.6)continue;if(MO.d.some(q=>Math.hypot(q.x-x,q.z-z)<9)||MO.z.some(q=>Math.hypot(q.x-x,q.z-z)<14))continue;let zu=false;W.intersectionsWithShape({x,y:hoehe(x,z)+1.2,z},{x:0,y:0,z:0,w:1},new R.Ball(.7),c=>{if(c.isSensor())return true;zu=true;return false});if(!zu)return[x,z]}return null}
+const legen=(art,x,z,w=0)=>{MO.d.push({id:++nr,art,x:+x.toFixed(1),z:+z.toFixed(1),w});dreck=true};let dreck=false;
+// ---------- Beginn und Ende ----------
+export function beginnen(art,netz,host=true){Object.assign(MO,{an:true,netz:!!netz,host,art,t:0,P:new Map(),d:[],z:[],pk:{},ende:0,erg:'',st:null,dauer:art=='rausch'?180:art=='beute'?(netz?720:600):0});AN=null;neuW=art=='auf'?1+Math.floor(sp.auf/5):0;ein.length=0;Object.assign(RA,{E:0,ruhig:0,pt:0,x2:0,sum:0,meins:0,max:1});BE.l=[];BE.auf=0;BE.ab=0;BE.gew=0;BE.wach.clear();BE.zt=0;SO.k=0;SO.st=0;SO.t=0;rechnen();bilder();karten();$('mohud').hidden=false;if(art=='auf')angebot();if(art=='beute')ausstatten();if(art=='duell'&&!netz){duAn();DZ.war=0;DZ.k=0}}
+export function enden(){if(!MO.an)return;MO.an=false;duWeg();MO.f=null;MO.pk={};MO.d=[];MO.z=[];AN=null;karten();bilder();if(dr)dr.visible=false;$('mohud').hidden=true}
+const melde=t=>H.hinweis(t);
+function schluss(t){if(MO.ende)return;MO.ende=6;MO.erg=t;LB.xp(200,'Runde beendet',true);H.gross(t.split('. ')[0],t.split('. ').slice(1).join('. '),6)}
+// ---------- Transformer gegen Transformer ----------
+const DZ={war:0,k:0};const dn=o=>MASCH[o.maschine].name;
+function duell(dt){const S=H.S,f=S.fz;if(MO.netz||MO.ende)return;if(!f?.modus||f.tot||!f.rb){const n=Math.max(1,DU.runde),r=n>sp.duell;if(r){sp.duell=n;sichern()}return schluss('Runde '+n+' erreicht. '+DZ.k+(DZ.k==1?' Maschine':' Maschinen')+' ausgeschaltet. '+(r?'Neuer Rekord':'Rekord Runde '+sp.duell))}
+  const l=duLeben();for(const o of DU.l)if(o.tot&&!o.gez){o.gez=1;DZ.k++;LB.xp(250,'Transformer zerstört');H.gross(dn(o)+' zerstört',l.length?'Noch '+l.length+(l.length==1?' Gegner':' Gegner'):'',2.4)}
+  if(!l.length&&DZ.war){DZ.war=0;DU.pause=7;const m=f.t.hp;f.hp=Math.min(m,f.hp+m*.5);H.ladeSpezial();LB.xp(100+50*DU.runde,'Runde gewonnen',true);if(DU.runde>=sp.duell){sp.duell=DU.runde+1;sichern()}H.hinweis('Runde '+DU.runde+' gewonnen. Deine Maschine repariert sich')}
+  if(!l.length&&!DZ.war&&(DU.pause-=dt)<=0){const n=duRunde(f.p1);DZ.war=1;H.gross('Runde '+DU.runde,n.map(dn).join(' und ')+(n.length>1?' greifen an':' greift an'),3)}}
+// ---------- Waffenrennen ----------
+const SO={k:0,st:0,t:0};
+export const rennStufe=()=>Math.min(RENN.length-1,MO.netz?H.kills():SO.st);
+function rennen(dt){const S=H.S,i=rennStufe(),w=RENN[i],a_=ARS[w];if(LB.Z.PF)LB.wirken(false);if(S.mode=='fuss'&&!S.tot&&(S.tasche?.length!==1||S.tasche[0].w!==w)){const a=ARS[w],neu_=S.tasche?.length==1;S.tasche=[{w,m:a.m||1,r:a.r?999:0}];S.slot=0;S.nl=0;S.zoom=0;H.waehle(w);if(neu_){H.gross(H.waffe(w),'Waffe '+(i+1)+' von '+RENN.length,1.6);S.hp=Math.min(100,S.hp+35)}}if(S.tasche?.[0]&&!a_.r&&!a_.oo&&S.tasche[0].m<1&&(SO.gr=(SO.gr||0)+dt)>1.2){SO.gr=0;S.tasche[0].m=1;H.anz()}
+  if(MO.netz||MO.ende)return;const n=GEG.abschuss-SO.k;if(n>0){SO.k=GEG.abschuss;SO.st+=1;if(SO.st>=RENN.length){const t=MO.t,r=!sp.renn||t<sp.renn;if(r){sp.renn=t;sichern()}return schluss('Alle Waffen durch. '+uhr(t)+(r?', neue Bestzeit':', Bestzeit '+uhr(sp.renn)))}}
+  // Allein: laufend Gegner in Reichweite
+  if((SO.t-=dt)<=0){SO.t=.8;const l=GEG.liste.filter(g=>!g.tot),p=S.pos;GEG.gebiet.set(p.x,0,p.z);for(const g of l)if(g.p1.distanceTo(p)>130)g.entfernen();if(l.length<4+Math.floor(SO.st/4)){const g=neu(wahl(SO.st<4?['legion','legion','wespe']:SO.st<9?['legion','sturm','wespe','hund']:['legion','sturm','hund','hornisse']),...ort(44));g.hp*=.55;g.sinn.hinweis?.(p.clone(),12)}}}
+// ---------- Beutezug ----------
+const BE={l:[],auf:0,ab:0,gew:0,wach:new Map(),zt:0,at:0};
+const platz=()=>8+2*wk('sack'),wert=()=>BE.l.reduce((a,b)=>a+b,0);
+function ausstatten(){H.S.ru=20*wk('weste')}
+function beuteHost(dt){const L=H.alle().filter(s=>!s.tot);const rest=MO.dauer-MO.t;
+  // Kisten verteilen und nachlegen
+  if((BE.kt=(BE.kt||0)-dt)<=0){BE.kt=4;const soll=22+H.alle().length*3;let n=MO.d.filter(d=>d.art!='sack').length;for(let i=0;i<(MO.t<2?60:2)&&n<soll;i++){const v=wahl(VIERTEL),q=stelle(v.x,v.z,0,v.r*1.2);if(!q)continue;const g=.10+.03*wk('glueck'),z=Math.random(),art=z<g?'gold':z<g*3.6?'blau':'gruen',w=art=='gold'?rnd(90,150):art=='blau'?rnd(32,58):rnd(11,22);legen(art,...q,Math.round(w));n++}}
+  // Abflugpunkte: zwei offene, am Ende nur noch einer
+  for(let i=MO.z.length-1;i>=0;i--)if((MO.z[i].t-=dt)<=0){MO.z.splice(i,1);dreck=true}if((BE.zt-=dt)<=0){BE.zt=1;const soll=rest<75?1:2;if(MO.z.length<soll&&MO.t>20&&L.length){const p=wahl(L).p,q=stelle(p.x,p.z,70,210)||stelle(p.x,p.z,40,400);if(q){MO.z.push({id:++nr,x:q[0],z:q[1],t:Math.max(70,Math.min(110,rest))});dreck=true;H.melde(rest<75?'Letzter Abflug, noch '+uhr(rest):'Ein Abflugpunkt ist offen')}}}
+  // Wachen: erscheinen bei der Beute, sobald jemand in die Nähe kommt
+  if((BE.at-=dt)<=0){BE.at=1.1;const l=GEG.liste.filter(g=>!g.tot);for(const g of l)if(!L.some(s=>s.p.distanceTo(g.p1)<165))g.entfernen();const max=9+3*H.alle().length,st=1+MO.t/200;for(const s of L)for(const v of VIERTEL){const w=BE.wach.get(v.i)||0;if(MO.t<w||MO.t<14||Math.hypot(v.x-s.p.x,v.z-s.p.z)>v.r+34||GEG.liste.filter(g=>!g.tot).length>max)continue;BE.wach.set(v.i,MO.t+130);trupp(v.x,v.z,Math.round(1.6+st),st,v.r)}}}
+function trupp(x,z,n,st,r=40,zu){const a=['legion','legion','wespe',...(st>1.6?['sturm','hund']:[]),...(st>2.6?['hornisse','reiher']:[]),...(st>3.4?['waechter','assel']:[])];GEG.gebiet.set(x,0,z);for(let i=0;i<n;i++){const g=neu(wahl(a),...ort(Math.max(26,r*.8)));g.hp*=.75;if(zu)g.sinn.hinweis?.(zu,14)}}
+const MAX=1.5;function beuteIch(dt){const S=H.S;if(S.tot){if(BE.l.length){const w=wert();H.zumHost('sack',+S.pos.x.toFixed(1),+S.pos.z.toFixed(1),w);BE.l=[];melde('Deine Beute im Wert von '+zahl(w)+' liegt am Boden')}BE.auf=BE.ab=0;BE.war=1;return}if(BE.war){BE.war=0;ausstatten()}
+  if(S.mode!='fuss'){BE.auf=0}else{let b=null,bd=2.6;for(const d of MO.d){const q=Math.hypot(d.x-S.pos.x,d.z-S.pos.z);if(q<bd&&Math.abs(hoehe(d.x,d.z)-S.pos.y)<4){bd=q;b=d}}if(b&&BE.weg!==b.id){if(b.art!='sack'&&BE.l.length>=platz()){if(!BE.voll){BE.voll=1;melde('Der Rucksack ist voll. Bring die Beute zum Abflug')}BE.auf=0}else{const t=MAX*ART[b.art].h*Math.pow(.85,wk('hand'));if(BE.id!==b.id){BE.id=b.id;BE.auf=0;fx.klick()}BE.auf+=dt/t;if(BE.auf>=1){BE.auf=0;BE.weg=b.id;H.zumHost('nimm',b.id)}}}else{BE.auf=0;if(!b)BE.weg=BE.voll=0}}
+  const z=MO.z.find(z=>Math.hypot(z.x-S.pos.x,z.z-S.pos.z)<8);if(z&&BE.l.length){if(!BE.ab){H.zumHost('laut',z.x,z.z);melde('Halte durch, bis der Abflug bereit ist')}BE.ab+=dt/(8-wk('funk'));if(BE.ab>=1){BE.ab=0;const n=BE.l.length,b=n>=platz()?1.25:1,w=Math.round(wert()*b);BE.l=[];BE.gew+=w;sp.konto+=w;sp.ges+=w;const r=BE.gew>sp.beute;if(r)sp.beute=BE.gew;sichern();H.punkte(BE.gew);S.hp=100;ausstatten();H.auffuellen(1);H.gross('+'+zahl(w)+' in Sicherheit',(b>1?'Voller Rucksack: 25 % Zuschlag. ':'')+(r?'Neuer Rekord. ':'')+'Die nächste Runde Beute wartet',4);fx.piep(cam.position,1700)}}else BE.ab=Math.max(0,BE.ab-dt*.5)}
+// ---------- Nachrichten: beim Gastgeber landet, was entschieden werden muss ----------
+export function anHost(von,art,a,b,c){if(!MO.an||!MO.host)return;if(art=='nimm'){const i=MO.d.findIndex(d=>d.id===a);if(i<0)return;const d=MO.d.splice(i,1)[0];dreck=true;H.anAlle('hat',von,d.id,d.art,d.w)}
+  else if(art=='sack'){if(Number.isFinite(a)&&Number.isFinite(b)&&c>0&&c<1e5)legen('sack',a,b,Math.round(c))}else if(art=='laut'&&(BE.lt||0)<MO.t){BE.lt=MO.t+7;trupp(a,b,2+Math.floor(1+MO.t/220),1+MO.t/200,34,V(a,hoehe(a,b)+1.5,b))}else if(art=='pkt'&&Number.isFinite(a)){MO.P.set(von,a);dreck=true}}
+export function vomHost(art,...a){if(!MO.an)return;if(art=='zu'){const s=a[0];MO.t=s.t;MO.d=s.d.map(([id,art,x,z,w])=>({id,art,x,z,w})).filter(d=>ART[d.art]);MO.z=s.z.map(([id,x,z,t])=>({id,x,z,t}));MO.P=new Map(s.p);bilder()}
+  else if(art=='hat'){const [von,id,k,w]=a;MO.d=MO.d.filter(d=>d.id!==id);bilder();if(von!==H.id())return;fx.piep(cam.position,k=='gold'?1900:1300);if(k=='x2'){RA.x2=15;H.gross('Doppelte Punkte','15 Sekunden lang',1.6)}else if(k=='lad'){H.ladeSpezial();H.gross('Spezialangriff geladen','Drück Q',1.6)}else if(k=='zeit'){MO.dauer+=12;H.gross('+12 Sekunden','',1.4)}else{BE.l.push(w);H.gross(ART[k].n,'Wert '+zahl(w)+', Rucksack '+BE.l.length+' von '+platz(),1.5)}}}
+let sT=0,pT=0;
+export function schritt(dt){if(!MO.an)return;const S=H.S;if(MO.ende){MO.ende-=dt;if(!MO.netz&&MO.ende<=0)H.fertig();return}MO.t+=dt;const a=MO.art,rest=MO.dauer-MO.t;
+  if(pk('heil')&&!S.tot)S.hp=Math.min(100,S.hp+1.2*pk('heil')*dt);if(a=='auf')helfer(dt);if(a=='renn')rennen(dt);if(a=='duell')duell(dt);
+  if(a=='rausch'){RA.ruhig+=dt;RA.x2=Math.max(0,RA.x2-dt);if(RA.ruhig>2.2)RA.E*=Math.exp(-dt/2.2);RA.max=Math.max(RA.max,faktor());if((pT-=dt)<=0){pT=.5;H.punkte(Math.round(RA.sum))}
+    if(S.fz&&!S.fz.tot)for(const d of MO.d)if(d.id!==BE.weg&&Math.hypot(d.x-S.fz.p1.x,d.z-S.fz.p1.z)<4.6){BE.weg=d.id;H.zumHost('nimm',d.id);break}
+    if(MO.host&&(BE.kt=(BE.kt||0)-dt)<=0){BE.kt=2.5;if(MO.d.length<7){const l=H.alle(),p=wahl(l)?.p||V(),q=stelle(p.x,p.z,25,130);if(q)legen(wahl(MO.netz?['x2','lad']:['x2','lad','zeit']),...q)}}}
+  if(a=='beute'){if(MO.host)beuteHost(dt);beuteIch(dt)}
+  if(MO.host&&(dreck||(sT-=dt)<=0)){sT=1;dreck=false;bilder();if(MO.netz)H.anAlle('zu',{t:+MO.t.toFixed(1),d:MO.d.map(d=>[d.id,d.art,d.x,d.z,d.w]),z:MO.z.map(z=>[z.id,+z.x.toFixed(1),+z.z.toFixed(1),Math.round(z.t)]),p:[...MO.P]})}
+  if(MO.dauer&&rest<=0){if(a=='rausch'){const n=Math.round(RA.sum),r=n>sp.rausch;if(r){sp.rausch=n;sichern()}const m=n>=6e6?'Gold':n>=25e5?'Silber':n>=8e5?'Bronze':'';H.punkte(n);if(!MO.netz)schluss(zahl(n)+' Punkte. '+(m?m+'medaille. ':'')+(r?'Neuer Rekord':'Rekord '+zahl(sp.rausch))+', höchster Faktor '+RA.max)}else if(!MO.netz)schluss(zahl(BE.gew)+' herausgebracht. Vorrat '+zahl(sp.konto));if(MO.netz){MO.ende=1e9;MO.seit=performance.now()}H.zeitUm?.()}}
+export function welleRekord(n){if(n>sp.auf){sp.auf=n;sichern();return true}return false}
+// ---------- Anzeige ----------
+let hT=0;const tx=(i,x)=>{const e=$(i);if(e.textContent!==x)e.textContent=x},bal=(i,w,an=true)=>{$(i).hidden=!an;$(i).firstChild.style.width=kl(w*100,0,100)+'%'};
+export function bild(){if(!MO.an){if(!$('mohud').hidden)$('mohud').hidden=true;return}const n=performance.now();if(n-hT<90)return;hT=n;const a=MO.art,rest=MO.dauer-MO.t,S=H.S;tx('mon',MODUS[a].n);tx('mot',MO.dauer?uhr(rest):a=='renn'&&!MO.netz?uhr(MO.t):'');$('mot').classList.toggle('eng',!!MO.dauer&&rest<30);
+  if(a=='rausch'){tx('mog',zahl(RA.sum));const f=faktor();tx('mou','Faktor ×'+f+(RA.x2>0?' und doppelt, '+Math.ceil(RA.x2)+' s':''));$('mog').style.color=f>7?'#ff5a2a':f>3?'#ffc02e':'';bal('mob',f>=10?1:(RA.E/14-(f-1)**2)/(2*f-1));tx('mol',liste())}
+  else if(a=='duell'){if(MO.netz){tx('mog',H.kills()+(H.kills()==1?' Abschuss':' Abschüsse'));tx('mou','Ziel: '+H.ziel());bal('mob',H.kills()/Math.max(1,H.ziel()));tx('mol',H.alle().sort((x,y)=>(y.kills||0)-(x.kills||0)).slice(0,5).map((s,i)=>(i+1)+'. '+s.name+' '+(s.kills||0)).join('\n'))}else{const p=H.S.fz?.p1||S.pos,l=duLeben().map(o=>[o,Math.hypot(o.p1.x-p.x,o.p1.z-p.z)]).sort((x,y)=>x[1]-y[1]);tx('mog',DU.runde?'Runde '+DU.runde:'Gleich geht es los');const o=l[0];tx('mou',o?dn(o[0])+', '+Math.round(o[1])+' m, '+richtung(o[0].p1):DU.runde?'Nächste Runde in '+Math.max(1,Math.ceil(DU.pause))+' s':'Der erste Gegner landet in '+Math.max(1,Math.ceil(DU.pause))+' s');bal('mob',o?o[0].hp/o[0].t.hp:0,!!o);tx('mol',l.slice(1).map(([x,d])=>dn(x)+' '+Math.ceil(100*x.hp/x.t.hp)+' %, '+Math.round(d)+' m').join('\n'))}}
+  else if(a=='renn'){const i=rennStufe();tx('mog','Waffe '+(i+1)+' von '+RENN.length);tx('mou',i+1<RENN.length?'Danach: '+H.waffe(RENN[i+1]):'Letzte Waffe');bal('mob',i/RENN.length);tx('mol','')}
+  else if(a=='beute'){tx('mog','Rucksack '+BE.l.length+' von '+platz()+', Wert '+zahl(wert()));const p=S.pos,z=MO.z.slice().sort((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-p.x,b.z-p.z))[0];tx('mou',BE.ab>0?'Abflug wird vorbereitet':BE.auf>0?'Kiste wird geöffnet':z?'Abflug '+richtung(z)+', '+Math.round(Math.hypot(z.x-p.x,z.z-p.z))+' m, noch '+uhr(z.t):'Noch kein Abflug offen');bal('mob',BE.ab>0?BE.ab:BE.auf,BE.ab>0||BE.auf>0);tx('mol','In Sicherheit: '+zahl(BE.gew)+(MO.netz?'\n'+liste():''))}
+  else{const l=Object.entries(MO.pk).filter(e=>e[1]);tx('mog','Welle '+(H.welle()||1));tx('mou',l.length?l.length+(l.length==1?' Verbesserung':' Verbesserungen'):'Wähle deine erste Verbesserung');bal('mob',0,false);tx('mol',l.map(([k,n])=>PERK[k][1]+(n>1?' ×'+n:'')).join('\n'))}}
+const richtung=z=>{const p=H.S.fz?.p1||H.S.pos,w=Math.atan2(-(z.x-p.x),-(z.z-p.z))-H.S.yaw,a=Math.atan2(Math.sin(w),Math.cos(w));return Math.abs(a)<.5?'geradeaus':Math.abs(a)>2.5?'hinter dir':a>0?'links':'rechts'};
+const liste=()=>MO.netz?H.alle().map(s=>[s.name,s.id===H.id()?(MO.art=='rausch'?RA.sum:BE.gew):MO.P.get(s.id)||0]).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([n,p],i)=>(i+1)+'. '+n+' '+zahl(p)).join('\n'):'';
+export function karte(x,f,gross){if(!MO.an)return;for(const o of duLeben()){const [a,b]=f(o.p1),r=gross?9:6;x.beginPath();x.arc(a,b,r,0,7);x.fillStyle='#ff4a2e';x.strokeStyle='#fff';x.lineWidth=2;x.fill();x.stroke()}for(const d of MO.d){const [a,b]=f(d);x.fillStyle='#'+ART[d.art].f.toString(16).padStart(6,'0');x.strokeStyle='#000a';x.lineWidth=1.5;x.beginPath();x.rect(a-(gross?5:3.5),b-(gross?5:3.5),gross?10:7,gross?10:7);x.fill();x.stroke()}for(const z of MO.z){const [a,b]=f(z);x.beginPath();x.arc(a,b,gross?13:9,0,7);x.fillStyle='#35d070c0';x.fill();x.lineWidth=2.5;x.strokeStyle='#fff';x.stroke();if(gross){x.font='700 15px "Barlow Condensed","Arial Narrow",sans-serif';x.textAlign='center';x.fillStyle='#0b5a2c';x.fillText('Abflug',a,b-18)}}}

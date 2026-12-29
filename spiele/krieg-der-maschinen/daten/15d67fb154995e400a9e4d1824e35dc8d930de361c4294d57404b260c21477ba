@@ -1,0 +1,12 @@
+// Fängt Fehler einzelner Teile ab, damit ein Aussetzer nie das ganze Bild anhält, und führt darüber Buch
+export const SCH={l:[],m:new Map(),verlust:0,karte:''};
+export function fehler(wo,e){const t=wo+': '+String(e?.stack||e?.message||e).slice(0,600),a=SCH.m.get(t);if(a){a.n++;return}const x={t,n:1,z:Math.round(performance.now()/1000)};SCH.m.set(t,x);if(SCH.l.length<40)SCH.l.push(x);console.error('[Spiel] '+t);try{window.exe?.fehler?.(t)}catch{}}
+// Misst nebenbei, wie viel Zeit jeder Teil braucht. Der Fehlerbericht zeigt die größten
+const ZT=new Map();
+export function sicher(wo,f){const t=performance.now();try{return f()}catch(e){fehler(wo,e)}finally{const z=ZT.get(wo)||[0,0];z[0]+=performance.now()-t;ZT.set(wo,z)}}
+export const messen=(wo,ms)=>{const z=ZT.get(wo)||[0,0];z[0]+=ms;ZT.set(wo,z)};
+export const TIEF={fps:0,t:''};export function tief(fps,mehr){if(fps<TIEF.fps||!TIEF.fps){TIEF.fps=fps;TIEF.t='Schwächste Stelle: '+Math.round(fps)+' fps, '+mehr()+', '+zeiten()}}
+export{ZT};export function bildZeit(){for(const z of ZT.values()){z[1]=z[1]*.95+z[0]*.05;z[0]=0}}
+export const zeiten=()=>[...ZT].sort((a,b)=>b[1][1]-a[1][1]).slice(0,13).map(([n,z])=>n+' '+z[1].toFixed(1)).join(', ')+' ms';
+export const bericht=(...z)=>['Krieg der Maschinen: Zerstörung 12.0',...z,'Grafikkarte: '+SCH.karte,'Grafik zurückgesetzt: '+SCH.verlust,'Fehler: '+(SCH.l.length||'keine'),...SCH.l.map(x=>'['+x.z+' s, '+x.n+'x] '+x.t)].join('\n');
+addEventListener('error',e=>{if(e.error)fehler('Seite',e.error)});addEventListener('unhandledrejection',e=>fehler('Zusage',e.reason));
