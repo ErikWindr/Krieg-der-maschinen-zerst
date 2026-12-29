@@ -1,6 +1,6 @@
 // Spracherkennung läuft auf dem eigenen Rechner (Vosk), dazu Pilotenstimmen, Funkrauschen und Umgebungston
 import {grammatik} from './funk.js';
-export const SP={bereit:false,laedt:false,hoert:false,mik:null,von:1e9,bis:0,stand:0,fehler:'',teil:null,fertig:null,pegel:0,spr:'de',stimme:.9,ton:.6,stimmen:true};
+export const SP={bereit:false,laedt:false,hoert:false,mik:null,von:1e9,bis:0,stand:0,fehler:'',teil:null,fertig:null,pegel:0,spr:'en',stimme:.9,ton:.6,stimmen:true};
 let modell=null,erk=null,ctx=null,knoten=null,quelle=null,sr=16000,warte=null;
 const TEILE={de:5,en:5};
 const skript=u=>new Promise((o,f)=>{const s=document.createElement('script');s.src=u;s.onload=o;s.onerror=()=>f(new Error(u));document.head.append(s)});
@@ -24,8 +24,9 @@ export function loslassen(){if(!SP.hoert)return;klick(0);SP.bis=ctx.currentTime;
 let stim={de:[],en:[]};const holStim=()=>{const v=window.speechSynthesis?.getVoices()||[];for(const l of['de','en'])stim[l]=v.filter(x=>x.lang.toLowerCase().startsWith(l)&&x.localService!==false)};if(window.speechSynthesis){holStim();speechSynthesis.addEventListener?.('voiceschanged',holStim)}
 const schlange=[];let spricht=false,wacht=0;
 export function sagen(t,l,id,fertig,wichtig){if(!t)return;const e={t,l,id,fertig};wichtig?schlange.unshift(e):schlange.push(e);while(schlange.length>5)schlange.splice(1,1);naechster()}
-export const redet=()=>spricht;export function still(){schlange.length=0;spricht=false;clearTimeout(wacht);window.speechSynthesis?.cancel();rausch(0)}
-function naechster(){if(spricht||SP.hoert||!schlange.length)return;const e=schlange.shift();spricht=true;const zu=()=>{if(!spricht)return;spricht=false;clearTimeout(wacht);rausch(0);klick(0);e.fertig?.();setTimeout(naechster,350)};klick(1);rausch(1);const s=stim[e.l]||[];const dauer=700+e.t.length*62;if(!SP.stimmen||!window.speechSynthesis||!s.length){wacht=setTimeout(zu,Math.min(dauer,5200));if(ctx)murmel(Math.min(dauer,5200)/1000,e.id);return}
+// Gibt es in Windows eine Stimme für diese Sprache?
+export const stimmeDa=l=>(stim[l]||[]).length>0;export const redet=()=>spricht;export function still(){schlange.length=0;spricht=false;clearTimeout(wacht);window.speechSynthesis?.cancel();rausch(0)}
+function naechster(){if(spricht||SP.hoert||!schlange.length)return;const e=schlange.shift();spricht=true;const zu=()=>{if(!spricht)return;spricht=false;clearTimeout(wacht);rausch(0);klick(0);e.fertig?.();setTimeout(naechster,350)};klick(1);rausch(1);/* fehlt die passende Stimme in Windows, spricht die andere mit Akzent */const s=stim[e.l]?.length?stim[e.l]:stim[e.l==='de'?'en':'de'];const dauer=700+e.t.length*62;if(!SP.stimmen||!window.speechSynthesis||!s.length){wacht=setTimeout(zu,Math.min(dauer,5200));if(ctx)murmel(Math.min(dauer,5200)/1000,e.id);return}
   const u=new SpeechSynthesisUtterance(e.t);u.voice=s[e.id%s.length];u.lang=u.voice.lang;u.pitch=.72+(e.id*37%9)*.07;u.rate=1.08+(e.id*53%7)*.035;u.volume=SP.stimme;u.onend=u.onerror=zu;wacht=setTimeout(zu,dauer*2+4000);speechSynthesis.speak(u)}
 setInterval(naechster,500);
 // ---------- Klang ----------
