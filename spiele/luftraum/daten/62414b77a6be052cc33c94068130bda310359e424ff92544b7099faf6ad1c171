@@ -1,5 +1,5 @@
 // Spracherkennung läuft auf dem eigenen Rechner (Vosk), dazu Pilotenstimmen, Funkrauschen und Umgebungston
-import {grammatik} from './funk.js';
+import {grammatik} from './funk.js';import {stimmenLaden,stimmenDa,bauen} from './stimme.js';
 export const SP={bereit:false,laedt:false,hoert:false,mik:null,von:1e9,bis:0,stand:0,fehler:'',teil:null,fertig:null,pegel:0,spr:'en',stimme:.9,ton:.6,stimmen:true,wahl:null,aktiv:'',ersatz:false};
 let modell=null,erk=null,ctx=null,knoten=null,quelle=null,sr=16000,warte=null;
 const TEILE={de:5,en:5};
@@ -33,20 +33,32 @@ export async function druecken(){if(SP.hoert)return true;if(!SP.bereit)return fa
 export function loslassen(){if(!SP.hoert)return;klick(0);SP.bis=ctx.currentTime;const w=warte,t0=performance.now();const zu=()=>{if(!w||warte!==w){SP.hoert=false;return}/* erst abschließen, wenn alle Tonstücke bis zum Loslassen da sind */if(SP.stand<SP.bis+.2&&performance.now()-t0<2500){setTimeout(zu,40);return}SP.hoert=false;SP.von=1e9;gib(new Float32Array(Math.round(sr*.25)));w.ende=true;w.z=setTimeout(()=>{if(warte===w){warte=null;SP.fertig?.(w.t.join(' ').trim())}},4000);erk?.retrieveFinalResult()};setTimeout(zu,60)}
 // ---------- Pilotenstimmen ----------
 let stim={de:[],en:[]};const holStim=()=>{const v=window.speechSynthesis?.getVoices()||[];for(const l of['de','en'])stim[l]=v.filter(x=>x.lang.toLowerCase().startsWith(l)&&x.localService!==false)};if(window.speechSynthesis){holStim();speechSynthesis.addEventListener?.('voiceschanged',holStim)}
-const schlange=[];let spricht=false,wacht=0;
-export function sagen(t,l,id,fertig,wichtig){if(!t)return;const e={t,l,id,fertig};wichtig?schlange.unshift(e):schlange.push(e);while(schlange.length>5)schlange.splice(1,1);naechster()}
+let aktuell=null;
 // Gibt es in Windows eine Stimme für diese Sprache?
-export const stimmeDa=l=>(stim[l]||[]).length>0;export const redet=()=>spricht;export function still(){schlange.length=0;spricht=false;clearTimeout(wacht);window.speechSynthesis?.cancel();rausch(0)}
-function naechster(){if(spricht||SP.hoert||!schlange.length)return;const e=schlange.shift();spricht=true;const zu=()=>{if(!spricht)return;spricht=false;clearTimeout(wacht);rausch(0);klick(0);e.fertig?.();setTimeout(naechster,350)};klick(1);rausch(1);/* fehlt die passende Stimme in Windows, spricht die andere mit Akzent */const s=stim[e.l]?.length?stim[e.l]:stim[e.l==='de'?'en':'de'];const dauer=700+e.t.length*62;if(!SP.stimmen||!window.speechSynthesis||!s.length){wacht=setTimeout(zu,Math.min(dauer,5200));if(ctx)murmel(Math.min(dauer,5200)/1000,e.id);return}
-  const u=new SpeechSynthesisUtterance(e.t);u.voice=s[e.id%s.length];u.lang=u.voice.lang;u.pitch=.72+(e.id*37%9)*.07;u.rate=1.08+(e.id*53%7)*.035;u.volume=SP.stimme;u.onend=u.onerror=zu;wacht=setTimeout(zu,dauer*2+4000);speechSynthesis.speak(u)}
-setInterval(naechster,500);
+export const stimmeDa=l=>l==='en'||(stim[l]||[]).length>0;
+export function still(){aktuell?.();window.speechSynthesis?.cancel();if(ctx)rausch(0)}
+// Aufnahmen der Piloten im Hintergrund holen
+let geholt=false;export const pilotenLaden=()=>{if(geholt)return;geholt=true;tonStart();stimmenLaden(ctx).catch(e=>{geholt=false;console.error('Stimmen: '+e.message)})};
+// Einen Spruch senden. Das Versprechen ist erfüllt, wenn er zu Ende ist. art: funk, notruf oder telefon
+export function sprechen(t,l,id,o={}){still();const dauer=(500+t.length*(o.schnell?22:58));return new Promise(ok=>{let zu,wacht=0,q=null;const f=aktuell=()=>{if(zu)return;zu=true;clearTimeout(wacht);try{q?.stop()}catch{}if(aktuell===f)aktuell=null;if(ctx){rausch(0);if(o.art!=='telefon')klick(0)}ok()};
+  if(!t||o.schnell||!ctx){wacht=setTimeout(f,t?Math.min(dauer,2600):0);return}if(o.art!=='telefon'){klick(1);rausch(1)}
+  const ersatz=()=>{if(zu)return;/* Deutsch spricht die Windows-Stimme, dafür gibt es keine Aufnahmen */const s=SP.stimmen&&window.speechSynthesis?stim[l]:[];if(!s?.length){if(SP.stimmen)murmel(Math.min(dauer,5200)/1000,id);wacht=setTimeout(f,Math.min(dauer,5200));return}const u=new SpeechSynthesisUtterance(t);u.voice=s[id%s.length];u.lang=u.voice.lang;u.pitch=.72+(id*37%9)*.07;u.rate=1.08+(id*53%7)*.035;u.volume=SP.stimme;u.onend=u.onerror=f;wacht=setTimeout(f,dauer*2+4000);speechSynthesis.speak(u)};
+  if(l!=='en'||!SP.stimmen)return ersatz();
+  bauen(ctx,t,id).then(b=>{if(zu)return;if(!b)return ersatz();q=ctx.createBufferSource();q.buffer=b;q.playbackRate.value=(1+((id*37)%9-4)*.011)*(o.art==='notruf'?1.07:1);q.connect(o.art==='telefon'?telG:funkG);q.onended=f;wacht=setTimeout(f,b.duration*1000+1500);q.start(ctx.currentTime+.07)}).catch(ersatz)})}
 // ---------- Klang ----------
-let haupt,rGain,umG,umF,ra;function klangBau(){haupt=ctx.createGain();haupt.gain.value=SP.ton;haupt.connect(ctx.destination);const n=ctx.sampleRate*3;ra=ctx.createBuffer(1,n,ctx.sampleRate);const d=ra.getChannelData(0);let b=0;for(let i=0;i<n;i++){const w=Math.random()*2-1;b=.97*b+.03*w;d[i]=w*.5+b*3}const s=ctx.createBufferSource();s.buffer=ra;s.loop=true;const f=ctx.createBiquadFilter();f.type='bandpass';f.frequency.value=2100;f.Q.value=.7;rGain=ctx.createGain();rGain.gain.value=0;s.connect(f).connect(rGain).connect(haupt);s.start();const u=ctx.createBufferSource();u.buffer=ra;u.loop=true;u.playbackRate.value=.35;umF=ctx.createBiquadFilter();umF.type='lowpass';umF.frequency.value=240;umG=ctx.createGain();umG.gain.value=.05;u.connect(umF).connect(umG).connect(haupt);u.start()}
-export const lautstaerke=()=>{if(haupt)haupt.gain.value=SP.ton};
-const rausch=a=>rGain?.gain.setTargetAtTime(a?.045:0,ctx.currentTime,.03);
+let funkG,telG,haupt,rGain,umG,umF,ra;function klangBau(){haupt=ctx.createGain();haupt.gain.value=SP.ton;haupt.connect(ctx.destination);const n=ctx.sampleRate*3;ra=ctx.createBuffer(1,n,ctx.sampleRate);const d=ra.getChannelData(0);let b=0;for(let i=0;i<n;i++){const w=Math.random()*2-1;b=.97*b+.03*w;d[i]=w*.5+b*3}const s=ctx.createBufferSource();s.buffer=ra;s.loop=true;const f=ctx.createBiquadFilter();f.type='bandpass';f.frequency.value=2100;f.Q.value=.7;rGain=ctx.createGain();rGain.gain.value=0;s.connect(f).connect(rGain).connect(haupt);s.start();const u=ctx.createBufferSource();u.buffer=ra;u.loop=true;u.playbackRate.value=.35;umF=ctx.createBiquadFilter();umF.type='lowpass';umF.frequency.value=240;umG=ctx.createGain();umG.gain.value=.05;u.connect(umF).connect(umG).connect(haupt);u.start();
+  // Funkgerät: schmales Band, leicht übersteuert, gleichmäßig laut. Das Telefon klingt enger, aber sauberer
+  const kette=(tief,hoch,v,laut)=>{const e=ctx.createGain(),a=ctx.createBiquadFilter(),b=ctx.createBiquadFilter(),m=ctx.createBiquadFilter(),w=ctx.createWaveShaper(),k=ctx.createDynamicsCompressor(),g=ctx.createGain();a.type='highpass';a.frequency.value=tief;b.type='lowpass';b.frequency.value=hoch;m.type='peaking';m.frequency.value=1900;m.gain.value=5;m.Q.value=.8;const c=new Float32Array(257);for(let i=0;i<257;i++){const x=i/128-1;c[i]=Math.tanh(x*v)/Math.tanh(v)}w.curve=c;k.threshold.value=-22;k.ratio.value=5;k.attack.value=.004;k.release.value=.12;g.gain.value=laut;e.gain.value=2.2;e.connect(a).connect(m).connect(w).connect(b).connect(k).connect(g).connect(stG);return e};stG=ctx.createGain();stG.gain.value=SP.stimme;stG.connect(ctx.destination);funkG=kette(330,3500,2.4,1.15);telG=kette(420,3000,1.2,1.2)}
+let stG;
+export const lautstaerke=()=>{if(haupt)haupt.gain.value=SP.ton;if(stG)stG.gain.value=SP.stimme};
+const rausch=a=>rGain?.gain.setTargetAtTime(a?.03:0,ctx.currentTime,.03);
 export function umgebung(art,trieb){if(!umG)return;umF.frequency.setTargetAtTime(art==='tower'?190+trieb*520:130,ctx.currentTime,.6);umG.gain.setTargetAtTime(art==='tower'?.05+trieb*.22:.075,ctx.currentTime,.6)}
 export function klick(an){if(!ctx)return;const o=ctx.createOscillator(),g=ctx.createGain();o.type='square';o.frequency.value=an?1500:900;g.gain.setValueAtTime(.05,ctx.currentTime);g.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+.045);o.connect(g).connect(haupt);o.start();o.stop(ctx.currentTime+.06)}
 export function alarm(){if(!ctx)return;for(const i of[0,1,2]){const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.17;o.frequency.value=i%2?880:1180;g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.09,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+.15);o.connect(g).connect(haupt);o.start(t);o.stop(t+.17)}}
 export function gong(){if(!ctx)return;[[523,0],[659,.14],[784,.28]].forEach(([f,d])=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+d;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.12,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+.7);o.connect(g).connect(haupt);o.start(t);o.stop(t+.75)})}
 // Ersatz, wenn keine Stimme installiert ist: verrauschtes Gemurmel
 function murmel(s,id){const o=ctx.createOscillator(),g=ctx.createGain(),f=ctx.createBiquadFilter();o.type='sawtooth';f.type='bandpass';f.Q.value=2;const t=ctx.currentTime;for(let i=0;i<s*7;i++){o.frequency.setValueAtTime(95+(id%5)*14+Math.random()*30,t+i/7);f.frequency.setValueAtTime(500+Math.random()*1300,t+i/7);g.gain.setValueAtTime(Math.random()<.2?0:.05,t+i/7)}g.gain.setValueAtTime(0,t+s);o.connect(f).connect(g).connect(haupt);o.start();o.stop(t+s+.05)}
+
+// Telefon klingelt: zwei kurze Töne
+export function klingeln(){if(!ctx)return;for(const v of[0,.45])for(const h of[0,1]){const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+v;o.frequency.value=h?1050:850;o.type='triangle';g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.05,t+.02);g.gain.setValueAtTime(.05,t+.28);g.gain.exponentialRampToValueAtTime(.0001,t+.36);o.connect(g).connect(haupt);o.start(t);o.stop(t+.38)}}
+export const tonZeit=()=>stimmenDa();

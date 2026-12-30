@@ -30,7 +30,9 @@ export const CTR={poly:[[-78,52],[10,64],[82,46],[88,-18],[58,-60],[-20,-64],[-8
   fix:{SATIN:p(-78,34),KARMA:p(-80,-12),VENUS:p(-44,-62),PIZZA:p(28,-62),ZEBRA:p(86,2),PLUTO:p(72,48),SAMBA:p(-14,61),KOALA:p(18,22),LASER:p(-20,-14),TIGER:p(30,24),LOTUS:p(-26,26),KOBRA:p(28,-26),PANDA:p(-27,-24)},
   rand:['SATIN','KARMA','VENUS','PIZZA','ZEBRA','PLUTO','SAMBA'],
   strecken:[['SATIN','LASER','PIZZA'],['KARMA','LASER','KOALA','PLUTO'],['VENUS','LASER','LOTUS','SAMBA'],['SAMBA','KOALA','KOBRA','PIZZA'],['ZEBRA','KOALA','LOTUS','SATIN'],['ZEBRA','KOBRA','PANDA','KARMA'],['PLUTO','TIGER','KOBRA','VENUS'],['PLUTO','KOALA','LASER','KARMA'],['PIZZA','KOBRA','TIGER','PLUTO'],['SATIN','LOTUS','KOALA','ZEBRA']],
-  zufluss:[['SATIN','LOTUS'],['SAMBA','LOTUS'],['PLUTO','TIGER'],['ZEBRA','TIGER'],['PIZZA','KOBRA'],['VENUS','PANDA'],['KARMA','PANDA']],nachbar:['132.4','127.5','134.2','129.9']};
+  zufluss:[['SATIN','LOTUS'],['SAMBA','LOTUS'],['PLUTO','TIGER'],['ZEBRA','TIGER'],['PIZZA','KOBRA'],['VENUS','PANDA'],['KARMA','PANDA']],sektor:{SAMBA:['Nord','127.5'],PLUTO:['Nord','127.5'],ZEBRA:['Ost','134.2'],PIZZA:['Süd','129.9'],VENUS:['Süd','129.9'],SATIN:['West','133.6'],KARMA:['West','133.6']}};
+// Frequenz des Nachbarsektors hinter einem Ausflugpunkt. Sie steht genau so auf den Schirmen und ist nie die eigene
+export const nachbarF=x=>{const f=CTR.sektor[x]?.[1]||'127.5';return f===FREQ.center?'128.3':f};
 export const FREQ={};
 // ---------- Boden: x Osten, z Süden, Meter ----------
 export const BAHN={},KNOTEN={},KANTEN=[],STAND={};
@@ -136,6 +138,6 @@ KARRIERE.center.stufen.push(
   P('frankfurt','Gewitterfront am Main','Die Front lässt nur schmale Wege.',{n:16,takt:47,zu:.3,ab:.2,wetter:'gewitter'}),
   P('london','Tor zum Atlantik','Der Verkehr aus Übersee trifft auf den Kontinent.',{n:19,takt:42,zu:.3,ab:.25,lesefehler:.06}),
   P('newyork','Der volle Himmel','Vierundzwanzig Flüge und ein Notsinkflug.',{n:24,takt:37,zu:.3,ab:.25,lesefehler:.07,notfall:1}));
-export const RANG=[[0,'Trainee'],[4,'Assistent'],[10,'Lotse'],[18,'Lotse mit Berechtigung'],[28,'Senior-Lotse'],[40,'Schichtleiter'],[54,'Wachleiter'],[68,'Chef der Flugsicherung'],[90,'Internationaler Lotse'],[115,'Weltklasse-Lotse'],[140,'Legende am Funk'],[165,'Herr der Lüfte']];
+export const RANG=[[0,'Ohne'],[4,'Bronze I'],[10,'Bronze II'],[18,'Bronze III'],[28,'Silber I'],[40,'Silber II'],[54,'Silber III'],[68,'Gold I'],[90,'Gold II'],[115,'Gold III'],[140,'Platin'],[165,'Diamant']];
 
 platzSetzen(null);

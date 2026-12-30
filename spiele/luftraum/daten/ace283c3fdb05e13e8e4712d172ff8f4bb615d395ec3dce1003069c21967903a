@@ -1,0 +1,7 @@
+Pilotenstimmen (0.bin bis 9.bin)
+
+Vorab erzeugte Sprachaufnahmen. Sprachmodell: Piper "en_US-libritts_r-medium" von Michael Hansen (rhasspy/piper-voices).
+Trainiert mit dem Datensatz LibriTTS-R: Yuma Koizumi, Heiga Zen, Shigeki Karita, Yifan Ding, Kohei Yatabe,
+Nobuyuki Morioka, Michiel Bacchiani, Yu Zhang, Wei Han, Ankur Bapna. http://www.openslr.org/141/
+Lizenz des Datensatzes: Creative Commons Namensnennung 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+Aenderungen: einzelne Wendungen und Zahlen erzeugt, geschnitten, in der Lautstaerke angeglichen und als Opus gepackt.
