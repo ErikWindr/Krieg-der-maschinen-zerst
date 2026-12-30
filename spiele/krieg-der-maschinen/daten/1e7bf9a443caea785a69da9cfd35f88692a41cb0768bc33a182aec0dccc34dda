@@ -1,0 +1,27 @@
+// Ein naher Transformer besteht aus rund 200 einzelnen Netzen. Hier werden sie je Material zu einem einzigen zusammengefasst. Jedes Teil bleibt frei beweglich:
+// die Grafikkarte bekommt eine Liste aller Lagen und setzt die Teile selbst. Aus rund 200 Zeichenaufrufen werden etwa 15, das Bild bleibt gleich
+import {THREE,scene} from './kern.js';
+const LAGER=new Map(),NULL_=new THREE.Matrix4().makeScale(0,0,0),I_=new THREE.Matrix4();NULL_.elements[15]=1;let bauT=0;
+const gut=o=>o.isMesh&&!o.isInstancedMesh&&!o.isSkinnedMesh&&!o.userData.fernNetz&&!Array.isArray(o.material)&&!o.material.transparent&&o.material.colorWrite!==false&&o.geometry?.attributes.position&&!o.morphTargetInfluences?.length&&!o.customDepthMaterial&&(o.onBeforeRender===THREE.Object3D.prototype.onBeforeRender);
+const sig=g=>Object.keys(g.attributes).sort().map(k=>k+g.attributes[k].itemSize).join(',');
+// Unsichtbare Teile schrumpfen auf einen Punkt
+class Lagen extends THREE.Skeleton{constructor(b,l,w){super(b,b.map(()=>I_));this.l=l;this.w=w}
+  update(){const a=this.boneMatrices,l=this.l;let u=this.u||(this.u=new Map());u.clear();const si=o=>{if(!o)return false;if(o===this.w)return o.visible;let v=u.get(o);if(v===undefined){v=o.visible&&si(o.parent);u.set(o,v)}return v};for(let i=0;i<l.length;i++){const e=l[i];(e.an&&si(e.o)?e.o.matrixWorld:NULL_).toArray(a,i*16)}if(this.boneTexture)this.boneTexture.needsUpdate=true}}
+function mischen(l){const at=l[0].o.geometry.attributes,n=l.reduce((s,e)=>s+e.o.geometry.attributes.position.count,0),g=new THREE.BufferGeometry(),ix=[];const z={};for(const k in at)z[k]=new Float32Array(n*at[k].itemSize);const si=new Uint16Array(n*4),sw=new Float32Array(n*4);let v=0;
+  for(let i=0;i<l.length;i++){const o=l[i].o,q=o.geometry,c=q.attributes.position.count;for(const k in at){const a=q.attributes[k],s=a.itemSize;if(a.array instanceof Float32Array&&!a.isInterleavedBufferAttribute)z[k].set(a.array.subarray(0,c*s),v*s);else for(let j=0;j<c;j++)for(let m=0;m<s;m++)z[k][(v+j)*s+m]=a.getComponent(j,m)}
+    for(let j=0;j<c;j++){si[(v+j)*4]=l[i].i;sw[(v+j)*4]=1}const um=o.matrixWorld.determinant()<0,x=q.index,m=x?x.count:c;const d=q.drawRange,a0=d.start,a1=Math.min(m,d.count===Infinity?m:a0+d.count);for(let j=a0;j+2<a1;j+=3){const a=x?x.getX(j):j,b=x?x.getX(j+1):j+1,e=x?x.getX(j+2):j+2;ix.push(v+a,v+(um?e:b),v+(um?b:e))}v+=c}
+  for(const k in z)g.setAttribute(k,new THREE.BufferAttribute(z[k],at[k].itemSize));g.setAttribute('skinIndex',new THREE.BufferAttribute(si,4));g.setAttribute('skinWeight',new THREE.BufferAttribute(sw,4));g.setIndex(n>65535?new THREE.Uint32BufferAttribute(ix,1):new THREE.Uint16BufferAttribute(ix,1));g.boundingSphere=new THREE.Sphere(new THREE.Vector3(),1e6);return g}
+function bauen(f){const l=[],gr=new Map(),w=f.g;w.updateWorldMatrix(true,true);w.traverse(o=>{if(gut(o)&&o.layers.mask&&Math.abs(o.matrixWorld.determinant())>1e-12){const e={o,m:o.material,g:o.geometry,ma:o.layers.mask,i:l.length,an:true};l.push(e);const k=o.material.uuid+'|'+o.castShadow+o.receiveShadow+o.layers.mask+'|'+o.renderOrder+'|'+sig(o.geometry);(gr.get(k)||gr.set(k,[]).get(k)).push(e)}});
+  const gl=[...gr.values()].filter(q=>q.length>1),alle=gl.flat();alle.forEach((e,i)=>e.i=i);if(alle.length<12)return null;const sk=new Lagen(alle.map(e=>e.o),alle,w);sk.frame=-1;
+  const ks=f.maschine+'|'+alle.length+'|'+gl.map(q=>q.length+':'+q.reduce((s,e)=>s+e.g.attributes.position.count,0)+(q[0].o.matrixWorld.determinant()<0?'-':'')).join(',');let fertig=LAGER.get(ks);if(!fertig)LAGER.set(ks,fertig=gl.map(mischen));
+  const n=gl.map((q,i)=>{const o=q[0].o,m=new THREE.SkinnedMesh(fertig[i],q[0].m);m.bindMode='detached';m.bind(sk,I_);m.frustumCulled=false;m.castShadow=o.castShadow;m.receiveShadow=o.receiveShadow;m.renderOrder=o.renderOrder;m.layers.mask=q[0].ma;m.matrixAutoUpdate=false;m.matrixWorldAutoUpdate=false;m.userData.buendel=1;return m});return{l:alle,sk,n}}
+export function buendelWeg(f){const b=f.bund;if(!b)return;f.bund=null;for(const e of b.l)if(e.an&&!e.o.layers.mask)e.o.layers.mask=e.ma;for(const m of b.n)scene.remove(m);b.sk.dispose()}
+// Jedes Bild nach dem Stellen der Gelenke
+export function buendeln(f){if(f.f!==0&&f.f!==1||f.bund&&f.bunF!==f.f||f.lodS||f.tot||f.ster>=0||f.sterE||f.tarnZ>0||!f.g.parent||!f.rb){f.bunT=0;if(f.bund)buendelWeg(f);return}
+  if(!f.bund){if((f.bunT=(f.bunT||0)+1)<20||f.bunX||performance.now()-bauT<120)return;bauT=performance.now();f.bunF=f.f;f.bund=bauen(f);if(!f.bund){f.bunX=1;return}for(const e of f.bund.l)e.o.layers.mask=0;for(const m of f.bund.n)scene.add(m);return}
+  for(const e of f.bund.l){const o=e.o;if(!e.an)continue;/* Neues Material oder Netz, etwa beschädigt: Teil wird wieder einzeln gezeichnet */if(o.material!==e.m||o.geometry!==e.g||o.layers.mask){e.an=false;o.layers.mask=o.layers.mask||e.ma}}
+  const v=f.g.visible;for(const m of f.bund.n)m.visible=v}
+
+// Beim Laden: Sammelnetze aller Maschinen einmal bauen und zeichnen lassen, damit im Spiel weder Netze noch Shader entstehen müssen
+export function buendelVor(f){f.g.updateWorldMatrix(true,true);const b=bauen(f);if(!b)return null;for(const m of b.n)scene.add(m);return()=>{for(const m of b.n)scene.remove(m);b.sk.dispose()}}
+export const buendelZahl=()=>LAGER.size,buendelArten=()=>[...LAGER.keys()];
