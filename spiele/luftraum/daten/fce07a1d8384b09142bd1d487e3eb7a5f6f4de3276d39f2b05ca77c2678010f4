@@ -1,0 +1,21 @@
+// Leise Hintergrundmusik für Pausen und Szenen. Sie wird im Spiel erzeugt: E-Piano, Bass und Besen, dazu eine Melodie, die jedes Mal etwas anders läuft
+let c=null,aus=null,uhr=0,st=null,laut=.5;
+const hz=n=>440*2**((n-69)/12);
+// Akkorde als Halbtöne über dem Grundton: Grundton, Akkordtöne
+const ST={
+  pause:{bpm:76,sw:.60,ak:[[53,[57,60,64,67]],[52,[55,59,62,67]],[50,[53,57,60,64]],[48,[52,55,59,62]],[53,[57,60,64,67]],[55,[53,59,62,64]],[48,[52,55,59,64]],[57,[55,60,64,67]]],ton:[60,62,64,67,69,72,74,76],bes:1,dichte:.42},
+  ruhig:{bpm:58,sw:.5,ak:[[45,[52,55,59,64]],[41,[53,57,60,64]],[48,[52,55,59,62]],[43,[50,53,59,64]]],ton:[64,67,69,71,72,76],bes:0,dichte:.30},
+  feier:{bpm:92,sw:.58,ak:[[50,[54,57,61,64]],[47,[54,57,62,66]],[43,[50,54,59,62]],[45,[52,55,61,64]]],ton:[62,64,66,69,71,74,76,78],bes:1,dichte:.55}};
+function rauschen(){if(rauschen.b)return rauschen.b;const b=c.createBuffer(1,c.sampleRate*.4,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return rauschen.b=b}
+// Ein Ton des E-Pianos: Sinus mit leiser Glocke darüber, die schnell verklingt
+function piano(n,t,l,v,z){const o=c.createOscillator(),m=c.createOscillator(),mg=c.createGain(),g=c.createGain(),f=hz(n);o.frequency.value=f;o.detune.value=(Math.random()-.5)*7;m.frequency.value=f*(n>66?7:4);mg.gain.setValueAtTime(f*v*2.2,t);mg.gain.exponentialRampToValueAtTime(.01,t+.5);m.connect(mg).connect(o.frequency);g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(v,t+.012);g.gain.exponentialRampToValueAtTime(v*.32,t+Math.min(l,1.1));g.gain.exponentialRampToValueAtTime(.0001,t+l+.5);o.connect(g).connect(z);o.start(t);m.start(t);o.stop(t+l+.6);m.stop(t+l+.6)}
+function bass(n,t,l,z){const o=c.createOscillator(),g=c.createGain();o.type='triangle';o.frequency.value=hz(n-12);g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.20,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+l);o.connect(g).connect(z);o.start(t);o.stop(t+l+.05)}
+function besen(t,v,z){const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=rauschen();f.type='highpass';f.frequency.value=5200;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+.09);s.connect(f).connect(g).connect(z);s.start(t);s.stop(t+.1)}
+export function musikAn(ctx,art='pause',v=.5){laut=v;if(!ctx||v<=0)return;musikAus();c=ctx;const S=ST[art]||ST.pause,g=c.createGain(),f=c.createBiquadFilter(),k=c.createDynamicsCompressor(),e=c.createGain(),h=c.createDelay(1),hg=c.createGain();f.type='lowpass';f.frequency.value=2600;e.gain.value=1;h.delayTime.value=60/S.bpm*.75;hg.gain.value=.22;e.connect(f);f.connect(k);f.connect(h);h.connect(hg).connect(h);hg.connect(k);k.connect(g).connect(c.destination);g.gain.setValueAtTime(.0001,c.currentTime);g.gain.linearRampToValueAtTime(v*.95,c.currentTime+2.2);
+  const me=st={g,S,takt:0,t:c.currentTime+.15,m:3};const plan=()=>{if(st!==me)return;const b=60/S.bpm;while(me.t<c.currentTime+1.2){const [gr,ak]=S.ak[me.takt%S.ak.length],t=me.t,sw=q=>t+b*(Math.floor(q)+(q%1?S.sw:0));bass(gr,sw(0),b*(S.bes?1.7:3.8),e);if(S.bes)bass(gr+(Math.random()<.5?7:12),sw(2.5),b*1.1,e);ak.forEach((n,i)=>{piano(n,sw(0)+i*(S.bes?.012:.07),b*(S.bes?2.2:3.9),.050,e);if(!S.bes)piano(n+12,sw(2)+i*.09,b*2.4,.020,e);if(S.bes)piano(n,sw(2.5)+i*.008,b*.9,.032,e)});
+      // Melodie wandert in kleinen Schritten durch die Tonleiter
+      if(me.takt%8>1)for(let q=0;q<4;q+=.5)if(Math.random()<S.dichte*(q%1?.7:1)){me.m=Math.max(0,Math.min(S.ton.length-1,me.m+[-2,-1,-1,1,1,2][Math.random()*6|0]));piano(S.ton[me.m]+(Math.random()<.12?12:0),sw(q)+Math.random()*.015,b*(.5+Math.random()),.055+Math.random()*.02,e)}
+      if(S.bes)for(let q=0;q<4;q+=.5)besen(sw(q),q%2===1?.030:.012,e);me.t+=b*4;me.takt++}};plan();uhr=setInterval(plan,300)}
+export function musikAus(){clearInterval(uhr);const s=st;st=null;if(!s||!c)return;const t=c.currentTime;s.g.gain.cancelScheduledValues(t);s.g.gain.setValueAtTime(Math.max(.0001,s.g.gain.value),t);s.g.gain.linearRampToValueAtTime(.0001,t+1.4);setTimeout(()=>s.g.disconnect(),1700)}
+export const musikLaut=v=>{laut=v;if(st&&c)st.g.gain.setTargetAtTime(Math.max(.0001,v*.95),c.currentTime,.1)};
+export const musikDa=()=>!!st;

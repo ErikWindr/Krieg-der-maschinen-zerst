@@ -95,7 +95,7 @@ export const KARRIERE={
   S('Kreuzende Wege','Zwei Strecken, eine Flugfläche. Trenne sie rechtzeitig.',{n:7,takt:68,zu:0,hilfe:1}),
   S('Sinkflug nach Falkenberg','Anflüge müssen auf Flugfläche 110 herunter, bevor du sie abgibst.',{n:8,takt:66,zu:.5,hilfe:1}),
   S('Nachmittag','Überflüge, Sinkflüge und Abflüge im selben Sektor.',{n:12,takt:54,zu:.35,ab:.2}),
-  S('Direktwege','Alle wollen abkürzen. Gib ihnen, was geht.',{n:14,takt:48,zu:.3,ab:.2}),
+  S('Direktwege','Alle wollen abkürzen. Gib ihnen, was geht.',{n:14,takt:50,zu:.16,ab:.12,wunsch:1}),
   S('Gewitterfront','Eine Front liegt quer im Sektor.',{n:14,takt:50,zu:.3,ab:.2,wetter:'gewitter'}),
   S('Funkmissverständnisse','Hör genau hin, was zurückgelesen wird.',{n:16,takt:45,zu:.3,ab:.2,lesefehler:.12}),
   S('Voller Sektor','Zweiundzwanzig Flüge und ein Notsinkflug.',{n:22,takt:38,zu:.3,ab:.2,lesefehler:.07,notfall:1})]}};
@@ -138,6 +138,10 @@ KARRIERE.center.stufen.push(
   P('frankfurt','Gewitterfront am Main','Die Front lässt nur schmale Wege.',{n:16,takt:47,zu:.3,ab:.2,wetter:'gewitter'}),
   P('london','Tor zum Atlantik','Der Verkehr aus Übersee trifft auf den Kontinent.',{n:19,takt:42,zu:.3,ab:.25,lesefehler:.06}),
   P('newyork','Der volle Himmel','Vierundzwanzig Flüge und ein Notsinkflug.',{n:24,takt:37,zu:.3,ab:.25,lesefehler:.07,notfall:1}));
+// Schichtlänge in Sekunden, sobald man kein Azubi mehr ist: Dann endet die Schicht nach der Uhr und nicht mit dem letzten Flug
+export const schichtDauer=(r,o)=>{const eine=r==='approach'&&o.platz&&['dresden','berlin','london','dubai','newyork'].includes(o.platz)?1.2:1;return Math.max(10,Math.min(20,Math.round((o.n*o.takt*eine+150)/60)))*60};
+// So lange lief der Verkehr schon, bevor man die Frequenz übernimmt
+export const VORLAUF={ground:170,approach:420,center:840};
 export const RANG=[[0,'Ohne'],[4,'Bronze I'],[10,'Bronze II'],[18,'Bronze III'],[28,'Silber I'],[40,'Silber II'],[54,'Silber III'],[68,'Gold I'],[90,'Gold II'],[115,'Gold III'],[140,'Platin'],[165,'Diamant']];
 
 platzSetzen(null);

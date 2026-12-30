@@ -5,11 +5,13 @@ const MUSTER=new RegExp(`\\b(runway (?:${ZI})(?: (?:${ZI}))?(?: (?:left|right|ce
 export function zerlege(s){const o=[],K=String(s).toLowerCase().replace(/(\d)\.(?=\d)/g,'$1 decimal ').replace(/\d/g,c=>' '+ZI.split('|')[+c]+' ').replace(/qnh/g,'q n h').replace(/x-ray/g,'xray').replace(/-/g,' ').replace(/\bnine\b/g,'niner').replace(/[^a-z ,.?!'-]+/g,' ').split(/([,.?!])/);for(let i=0;i<K.length;i+=2){const k=K[i].replace(/\s+/g,' ').trim(),z=K[i+1]||'.',ende=z!==',';if(!k)continue;const l=[];let p=0;const rein=t=>{t=t.trim();if(t)l.push(t)};for(const m of k.matchAll(MUSTER)){rein(k.slice(p,m.index));p=m.index+m[0].length;const w=m[0].split(' ');if(new RegExp(`^(?:${ZI})$`).test(w[0])&&!/thousand|decimal/.test(m[0])){for(const n of w.length===4?[2,2]:w.length>4?[3,w.length-3]:[w.length])l.push(w.splice(0,n).join(' '))}else rein(m[0])}rein(k.slice(p));l.forEach((t,j)=>o.push([t+(ende&&j===l.length-1?'.':''),j<l.length-1?.012:ende?.32:.13]))}return o}
 export const SPRECHER=10;
 const da=new Map();let ctx=null;
-async function sprecher(n){if(da.has(n))return da.get(n);const p=(async()=>{const r=await fetch(new URL(`./stimme/${n}.bin`,import.meta.url));if(!r.ok)throw new Error(n+'.bin '+r.status);const b=await r.arrayBuffer(),v=new DataView(b),k=v.getUint32(0,true);return{b,o:4+k,i:JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,k))),t:new Map()}})();da.set(n,p);p.catch(()=>da.delete(n));return p}
+// Je Sprecher zwei Dateien: der Grundbestand und die Ergänzung mit den Antworten in normaler Sprache
+const datei=async n=>{const r=await fetch(new URL(`./stimme/${n}.bin`,import.meta.url));if(!r.ok)throw new Error(n+'.bin '+r.status);const b=await r.arrayBuffer(),v=new DataView(b),k=v.getUint32(0,true);return{b,o:4+k,i:JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,k)))}};
+async function sprecher(n){if(da.has(n))return da.get(n);const p=(async()=>({d:await Promise.all([datei(n),datei('z'+n)]),t:new Map()}))();da.set(n,p);p.catch(()=>da.delete(n));return p}
 // alle Sprecher im Hintergrund holen
 export async function stimmenLaden(c){ctx=c;for(let n=0;n<SPRECHER;n++)await sprecher(n)}
 export const stimmenDa=()=>da.size>=SPRECHER;
-async function stueck(S,k){if(S.t.has(k))return S.t.get(k);const e=S.i[k];if(!e)return null;const p=ctx.decodeAudioData(S.b.slice(S.o+e[0],S.o+e[0]+e[1]));S.t.set(k,p);if(S.t.size>400)S.t.delete(S.t.keys().next().value);return p}
+async function stueck(S,k){if(S.t.has(k))return S.t.get(k);const q=S.d.find(q=>q.i[k]),e=q?.i[k];if(!e)return null;const p=ctx.decodeAudioData(q.b.slice(q.o+e[0],q.o+e[0]+e[1]));S.t.set(k,p);if(S.t.size>400)S.t.delete(S.t.keys().next().value);return p}
 // Baustein, sonst die andere Satzstelle, sonst Wort für Wort
 async function holen(S,k){const a=k.endsWith('.')?k.slice(0,-1):k+'.';const x=await stueck(S,k)||await stueck(S,a);if(x)return[x];const o=[];for(const w of k.replace('.','').split(' ')){const y=await stueck(S,w)||await stueck(S,w+'.');if(y)o.push(y)}return o}
 // Ganzer Funkspruch als ein Tonpuffer
