@@ -1,0 +1,81 @@
+// Zwergenaufstand: alle Inhalte an einer Stelle. Waffen, Beschlüsse, Namen und Sprüche
+export const VERSION='1.1';
+// art: wurf = zielen und Kraft aufladen, nah = sofort in Zielrichtung, ziel = Punkt anklicken, selbst = sofort
+// laut: gilt bei Mittagsruhe als Lärm. frei: beendet den Zug nicht. m: Vorrat, -1 = unbegrenzt
+export const WAFFEN=[
+ {id:'kartoffel',n:'Kartoffelkanone',art:'wurf',m:-1,laut:1,x:'Der Klassiker. Fliegt im Bogen, der Wind redet mit.'},
+ {id:'gurke',n:'Einlegegurke',art:'wurf',m:-1,laut:1,x:'Hüpft herum und platzt nach drei Sekunden. Sauer.'},
+ {id:'pfanne',n:'Omas Bratpfanne',art:'nah',m:-1,x:'Nur auf Armlänge. Dafür fliegt der Nachbar bis nach Bad Salzuflen.'},
+ {id:'laub',n:'Laubbläser',art:'nah',m:3,laut:1,x:'Kein Schaden, aber sehr viel Wind. Am besten neben dem Wasser.'},
+ {id:'salat',n:'Kartoffelsalat',art:'wurf',m:2,laut:1,x:'Die Schüssel zerspringt in sechs Kleckse. Mit Mayo.'},
+ {id:'rakete',n:'Silvesterrakete',art:'wurf',m:2,laut:1,x:'Fliegt schnurgerade. Vom letzten Jahr, bestimmt noch gut.'},
+ {id:'bienen',n:'Bienenkorb',art:'wurf',m:2,x:'Die Damen suchen sich das nächste Opfer selbst. Auch dich.'},
+ {id:'dackel',n:'Aufziehdackel',art:'nah',m:2,laut:1,x:'Läuft los, bellt, explodiert. Noch einmal feuern zündet früher.'},
+ {id:'flamingo',n:'Plastikflamingo',art:'wurf',m:2,x:'Kommt zurück wie ein Bumerang. Wer ihn fängt, darf ihn behalten.'},
+ {id:'maeher',n:'Mähroboter Mähmut',art:'nah',m:1,laut:1,x:'Fräst sich waagerecht durch alles, was nicht schnell genug weg ist.'},
+ {id:'kuerbis',n:'Riesenkürbis',art:'wurf',m:1,laut:1,x:'Drei Zentner. Rollt den Hang hinunter und macht sehr laut Bumm.'},
+ {id:'wurst',n:'Grillzeppelin',art:'ziel',m:1,laut:1,x:'Sechs glühende Bratwürste von oben. Senf ist aus.'},
+ {id:'dixi',n:'Mobiltoilette',art:'ziel',m:0,laut:1,x:'Fällt vom Himmel. Besetzt.'},
+ {id:'paragraf',n:'Abmahnung',art:'ziel',m:1,x:'Die komplette Kleingartenverordnung auf den Kopf. Der Zwerg muss sie erst lesen und setzt aus.'},
+ {id:'kuchen',n:'Kaffee und Kuchen',art:'selbst',m:1,x:'Frankfurter Kranz. Gibt 40 Keramikpunkte zurück.'},
+ {id:'taxi',n:'Maulwurf-Taxi',art:'ziel',m:1,x:'Bringt dich an eine freie Stelle. Trinkgeld erwünscht.'},
+ {id:'zaun',n:'Jägerzaun',art:'ziel',m:2,frei:1,x:'Baut in deiner Nähe einen Zaun. Danach darfst du noch angreifen.'},
+ {id:'harke',n:'Harke',art:'selbst',m:2,frei:1,x:'Legt eine Harke hin. Wer drauftritt, weiß Bescheid. Danach darfst du noch angreifen.'}];
+export const WNR=Object.fromEntries(WAFFEN.map((w,i)=>[w.id,i]));
+
+export const BESCHLUESSE=[
+ {id:'ruhe',n:'Mittagsruhe',x:'Wer Lärm macht, zahlt 10 Punkte Strafe.',s:'Ab sofort ist Mittagsruhe! Laute Waffen kosten zehn Punkte.'},
+ {id:'helium',n:'Heliumlieferung',x:'Alles wird leichter und fliegt weiter.',s:'Der Ballonverein hat geliefert. Bitte nicht einatmen.'},
+ {id:'sturm',n:'Sturmwarnung',x:'Der Wind weht dreimal so stark.',s:'Sturmwarnung! Bitte Hüte und Partyzelte festhalten.'},
+ {id:'pulle',n:'Volle Pulle',x:'Aller Schaden zählt anderthalbfach.',s:'Volle Pulle! Der Verein übernimmt keine Haftung.'},
+ {id:'kaffee',n:'Kaffeekränzchen',x:'Alle bekommen 20 Punkte zurück.',s:'Es ist noch Kuchen da! Zwanzig Punkte für alle.'},
+ {id:'umzug',n:'Parzellentausch',x:'Alle Zwerge tauschen die Plätze.',s:'Parzellentausch! Bitte die Schlüssel stecken lassen.'},
+ {id:'harken',n:'Harkenappell',x:'Acht Harken werden achtlos liegen gelassen.',s:'Wer hat hier die Harken liegen lassen?'},
+ {id:'wasser',n:'Regentonne läuft über',x:'Das Wasser steigt ein gutes Stück.',s:'Irgendwer hat den Hahn nicht zugedreht.'},
+ {id:'paket',n:'Sammelbestellung',x:'Fünf Pakete fallen vom Himmel.',s:'Die Sammelbestellung ist da! Nachbarn nehmen auch an.'},
+ {id:'maulwurf',n:'Maulwurf-Kongress',x:'Zehn frische Löcher im Gelände.',s:'Die Maulwürfe tagen. Der Rasen war gerade neu.'},
+ {id:'bohner',n:'Frisch gebohnert',x:'Wer getroffen wird, fliegt fast doppelt so weit.',s:'Vorsicht, frisch gebohnert!'},
+ {id:'soli',n:'Solidaritätsbeitrag',x:'Der gesündeste Zwerg gibt dem schwächsten 25 Punkte ab.',s:'Der Kassenwart hat umverteilt.'},
+ {id:'kopf',n:'Kopfpauschale',x:'Alle bekommen riesige Köpfe. Einfach so.',s:'Die Kopfpauschale wurde erhöht. Deutlich.'},
+ {id:'parade',n:'Dackelparade',x:'Sechs Aufziehdackel laufen quer durch die Kolonie.',s:'Leinen los! Die Dackelparade beginnt.'}];
+export const BNR=Object.fromEntries(BESCHLUESSE.map((b,i)=>[b.id,i]));
+
+export const FARBEN=['#e0463c','#2f7fd6','#f0b21e','#3fa652','#9a57c9','#f07f2a','#22aeb4','#e2629b'];
+export const FARBNAMEN=['Rot','Blau','Gelb','Grün','Lila','Orange','Türkis','Rosa'];
+export const HUETE=['Zipfelmütze','Propellerkappe','Kochmütze','Blumentopf','Angelhut','Krone','Bauhelm','Partyhut'];
+export const BAERTE=['Rauschebart','Zwirbelbart','Kinnbart','Zöpfe','Dreitagebart'];
+export const ZWERGNAMEN=['Günther','Horst','Uschi','Detlef','Gisela','Manni','Hildegard','Ulf','Renate','Kalle','Jürgen','Moni','Heinz','Bärbel','Eberhard','Roswitha','Dieter','Helga','Siggi','Traudl','Lothar','Ingeborg','Wilfried','Hannelore','Rüdiger','Elfriede','Knut','Gerda','Norbert','Waltraud','Egon','Lieselotte','Bernd','Irmgard','Hartmut','Erika','Bodo','Marlies','Gernot','Trude'];
+export const BOTNAMEN=['Parzelle 13','Familie Hecke','Kompost-Kurt','Laubenpieper Süd','Die Rasenkante','Tante Tuja','Gießkannen-Gang','Bernds Beet','Unkraut-Ulla','Zaungast','Grill-Guru','Radieschen-Rudi'];
+export const FORMEN=[['zufall','Überraschung'],['huegel','Hügelige Parzelle'],['inseln','Teichlandschaft'],['schlucht','Die große Baugrube'],['kompost','Durchwühlter Kompost'],['beete','Fliegende Hochbeete']];
+export const THEMEN=[['zufall','Überraschung'],['tag','Sommertag'],['abend','Grillabend'],['nacht','Lichterfest'],['winter','Silvester im Schnee']];
+
+export const VORSITZ={
+ start:['Willkommen zur Jahreshauptversammlung. Tagesordnungspunkt eins: Gewalt.','Die Kolonie Abendfrieden ist eröffnet. Der Abendfrieden nicht.','Ich begrüße alle Mitglieder. Beschwerden bitte in dreifacher Ausfertigung.','Es geht um zwölf Zentimeter Heckenhöhe. Kämpft!'],
+ daneben:['Das war die Parzelle vom Kassenwart!','Mutig. Falsch, aber mutig.','Der Maulwurf sagt danke.','Ich habe schon Radieschen besser zielen sehen.','Das zahlt keine Versicherung.','Knapp daneben ist auch ein Loch.'],
+ stark:['Das steht so nicht in der Satzung!','Bitte die Scherben nach Farben trennen!','Sauber. Also, nicht der Rasen.','Das gibt Ärger mit dem Bauamt.','Ich notiere: Sachbeschädigung, vorbildlich ausgeführt.'],
+ selbst:['Eigentor! Bitte im Vereinsheft eintragen.','Er kämpft gegen sich selbst. Und er verliert.','Das war Absicht. Oder? Oder?','Selbstanzeige ist raus.'],
+ harke:['Harke. Immer wieder Harke.','Wer lässt denn die Harke hier liegen!','Aua. Klassiker.','Paragraf sieben: Harken sind mit den Zinken nach unten abzulegen.'],
+ wasser:['Bademeister bitte zum Teich!','Seepferdchen nicht bestanden.','Der Teich ist nur für Mitglieder!','Und weg ist er. Der Pfand auch.'],
+ tot:['Ein Scherbenhaufen. Kehrblech bitte!','Den kann man noch kleben. Oder nicht.','Parzelle frei! Warteliste: acht Jahre.','Er hinterlässt eine Hecke und drei unbezahlte Beiträge.'],
+ flut:['Der Teich läuft über! Bitte die Gummistiefel anziehen.','Das Wasser steigt. Der Beitrag auch.'],
+ warten:['Heute noch, bitte!','Die Hecke wächst schneller.','Ich habe um acht einen Termin.'],
+ ende:['Die Versammlung ist geschlossen. Und der Rasen hinüber.','Damit ist die Heckenfrage geklärt.','Protokoll folgt in sechs bis acht Wochen.']};
+export const LETZTE=['Sagt meiner Schubkarre, ich liebe sie.','Ich war doch erst 80 Jahre im Garten!','Nicht auf den Kiesweg!','Aber… ich hab Garantie…','Gießt meine Tomaten!','Das gibt eine Beschwerde!','Ich seh ein Licht. Ach nee, Bewegungsmelder.','Wer mäht jetzt samstags um sieben?','Zu Asche, zu Staub, zu Blumenerde.','Klebt mich wieder zusammen!','Ich wollte doch nur Ruhe!','Hätte ich bloß die Harke weggeräumt.','Meine Laube erbt der Igel.','Tja.'];
+export const AUTSCH=['Aua!','Hey!','Meine Glasur!','Unverschämt!','Mein Bart!','Das melde ich!','Oh, ein Vogel.','Ich hab Rücken!','Spinnst du?','Vorsicht, handbemalt!','Autsch!','Nicht die Mütze!'];
+export const JUBEL=['Volltreffer!','Ha! Nimm das, Hecke!','So macht man das!','Mit Liebe geworfen!','Gern geschehen!','Das war für den Komposthaufen!'];
+export const PECH=['Ups.','Der Wind war schuld.','War nur zur Warnung.','Ich hatte Sonne im Auge.','Der war geschenkt.','Mist. Also, Kompost.'];
+export const BELEHRUNG=['§ 4: Hecken sind auf Kniehöhe eines sitzenden Dackels zu halten.','§ 11: Lachen ist nur zwischen 9 und 12 Uhr gestattet.','§ 23: Tomaten haben grüßend zurückzugrüßen.','§ 31: Grillrauch darf die Parzelle nicht verlassen.','§ 42: Gartenzwerge blicken stets nach Nordosten.','§ 58: Unkraut ist vor dem Zupfen anzuhören.','§ 77: Regenwürmer sind paarweise zu halten.','§ 99: Diese Verordnung ist auswendig zu lernen.'];
+// Beleidigungsautomat: harmlos, aber gemein
+export const MOTZ=[['Du hohler','Du schiefer','Du ungegossener','Du moosiger','Du undichter','Du vertrockneter','Du überdüngter','Du klappriger','Du schlecht glasierter','Du laubfeuchter','Du dreimal reduzierter','Du falsch herum eingepflanzter'],['Blumenkübel','Gießkannenhals','Komposthaufen','Heckenschnitt','Gartenschlauch','Rasenkantenstein','Plastikflamingo','Maulwurfshügel','Klappstuhl','Übertopf','Regenwurm','Nacktschneckendompteur']];
+export const SCHNELL=['Das war Absicht!','Nicht ich, nimm den da!','Runter von meinem Rasen!','Frieden? Bitte?','Hahaha!','Das gibt Rache!','Schöner Schuss!','Ich petze beim Vorsitzenden!'];
+export const EHRUNG=[
+ ['schaden','Goldener Spaten','hat am meisten Keramik beschädigt',v=>v+' Schaden'],
+ ['eigen','Eigentor des Jahres','hat vor allem sich selbst getroffen',v=>v+' Eigenschaden'],
+ ['harke','Harkenkönig','hat keine einzige Harke ausgelassen',v=>v+(v===1?' Harke':' Harken')],
+ ['nass','Seepferdchen','kennt den Teich jetzt von unten',v=>v+' versenkt'],
+ ['weit','Goldener Adler','hatte den weitesten Freiflug',v=>Math.round(v/20)+' Meter'],
+ ['kills','Scherbenmeister','sorgt für volle Kehrbleche',v=>v+' zerdeppert'],
+ ['kisten','Paketbote ehrenhalber','nimmt für alle Nachbarn an',v=>v+(v===1?' Paket':' Pakete')],
+ ['wort','Plappermaul','hat mehr geredet als gekämpft',v=>v+' Nachrichten'],
+ ['strafe','Ruhestörer','kennt keine Mittagsruhe',v=>v+' Strafpunkte'],
+ ['daneben','Der Wind war schuld','trifft zuverlässig die Landschaft',v=>v+' Fehlschüsse']];
