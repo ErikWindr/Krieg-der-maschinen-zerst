@@ -1,5 +1,5 @@
 // Das Dorf Unterberg: Straßen mit Gehwegen, Häuser, Kirche und Dorfplatz rund um die Werkstatt. Maße in Hallenkoordinaten (x aus den Toren heraus, z nach rechts)
-import {THREE,V3,scene,U,LAGE} from './kern.js';import {W,boden,BO,strecke,klemm,hash,grob} from './welt.js';import {stelle,netz,material,verschmelzen,standard} from './modelle.js';import {freihalten} from './gelaende.js';import * as Fi from './figur.js';
+import {THREE,V3,scene,U,LAGE,punkt} from './kern.js';import {W,boden,BO,strecke,klemm,hash,grob} from './welt.js';import {stelle,netz,material,verschmelzen,standard} from './modelle.js';import {freihalten} from './gelaende.js';import * as Fi from './figur.js';
 export const DF={haeuser:[],lampen:[],da:false,B:3.1,G:4.9};let H,ro,lo;
 const glatt=P=>{const k=new THREE.CatmullRomCurve3(P.map(([x,z])=>new V3(x,0,z)),false,'centripetal'),n=Math.round(k.getLength()/.5);return Array.from({length:n+1},(_,i)=>{const p=k.getPointAt(i/n);return[p.x,p.z]})};
 // Straßennetz festlegen, bevor der Boden gerechnet wird
@@ -44,7 +44,7 @@ export function dorfBauen(kast,licht){const teile=[],yv=(x,z)=>{const [a,b]=ro(x
   {const l=DF.str[0],i=l.length-14,p=l[i],q=l[i+1],dx=q[0]-p[0],dz=q[1]-p[1],b=Math.hypot(dx,dz),r=H.r+Math.atan2(-dz,dx);for(const s of[1,-1]){const [X,Z]=dazu('dorf/'+(s>0?'ortsschild':'s_gipfelweg'),p[0]-dz/b*5.6*s,p[1]+dx/b*5.6*s,s>0?r:r+Math.PI);wand(X,Z,r,.06,s>0?.8:.1,2.4,boden(X,Z,false))}DF.ende=[p[0],p[1]]}
   for(const l of bl.values()){const G=[];for(const [k,m,t] of l){let g=netz(k);if(!g){console.error('fehlt',k);continue}if(t){const a=g.attributes.mt.clone();for(let i=0;i<a.count;i++)a.array[i*4+2]=t;const q=new THREE.BufferGeometry();q.setAttribute('position',g.attributes.position);q.setAttribute('normal',g.attributes.normal);q.setAttribute('mt',a);q.setIndex(g.index);q.groups=g.groups;g=q}G.push([g,m])}const g=verschmelzen(G);if(!g)continue;const o=new THREE.Mesh(g,hm);o.position.set(H.x,0,H.z);o.castShadow=o.receiveShadow=true;scene.add(o)}
   // Drei echte Lichter wandern zu den nächsten Laternen
-  DF.pl=[0,1,2].map(()=>{const l=new THREE.PointLight('#ffca86',0,22,1.5);scene.add(l);return l});DF.da=true;leutePlanen()}
+  DF.pl=[0,1,2].map(()=>{const l=punkt('#ffca86',0,22,1.5);scene.add(l);return l});DF.da=true;leutePlanen()}
 let lz=0;export function dorfFolgen(dt,cam,klang,zu){if(!DF.da)return;const n=klemm(1-(LAGE.tag??1)*2.2,0,1);DF.licht.value.x=n;DF.licht.value.w=n*.9;if((lz-=dt)<0){lz=.4;const p=cam.position,L=n>.02?[...DF.lampen].sort((a,b)=>(a[0]-p.x)**2+(a[2]-p.z)**2-(b[0]-p.x)**2-(b[2]-p.z)**2):DF.lampen;DF.pl.forEach((l,i)=>{l.position.set(...L[i]);l.intensity=n*46})}
   // Kirchenglocke zur vollen Stunde
   const st=Math.floor(LAGE.stunde);if(DF.st===undefined)DF.st=st;if(st!==DF.st){DF.st=st;const k=DF.haeuser.at(-1);if(Math.hypot(cam.position.x-k.X,cam.position.z-k.Z)<400&&st>=6&&st<=22)for(let i=0;i<(st%12||12);i++)setTimeout(()=>klang('glocke',[k.X,H.y+12,k.Z]),i*1500)}}
