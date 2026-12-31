@@ -36,7 +36,7 @@ function einraeumen(a,l){const L=a.liste(),teil=[],out=[];for(const q of l){cons
     const pos=new V3(TI/2-la.d-d/2,r.y+la.y+h/2+.002,-BR/2+s.x+(s.b-.02)/2);la.d+=d+.012;_m.makeTranslation(pos.x,pos.y,pos.z).multiply(new M4().makeScale(f,f,f)).multiply(B).multiply(new M4().makeTranslation(-t.c.x,-t.c.y,-t.c.z));for(const [g,m] of t.G)out.push([g,_m.clone().multiply(m)])}
   return{out,rest,da:teil.length-rest}}
 const sig=l=>l.map(q=>q.id+(q.z*10|0)+(q.h||0)+(q.roh||0)).join();
-function regal(i){const r=R[i],a=C.auto(i),l=a?a.s.lager.filter(q=>!q.an):[],s=a?a.key+'|'+sig(l):'';if(s===r.sig)return false;r.sig=s;if(r.netz){r.netz.removeFromParent();r.netz.geometry.dispose();r.netz=null}
+function regal(i){const r=R[i],a=C.auto(i),l=a?a.s.lager.filter(q=>!q.an&&!q.sitzt):[],s=a?a.key+'|'+sig(l):'';if(s===r.sig)return false;r.sig=s;if(r.netz){r.netz.removeFromParent();r.netz.geometry.dispose();r.netz=null}
   let rest_=0;
   if(a&&l.length){const {out,rest,da}=einraeumen(a,l),g=verschmelzen(out);r.zahl=[da,rest];rest_=rest;if(g){r.netz=new THREE.Mesh(g,a.mat);r.netz.castShadow=r.netz.receiveShadow=true;r.m.add(r.netz)}}
   r.T.neu((g,B,H)=>{g.fillStyle='#14191b';g.fillRect(0,0,B,H);g.fillStyle='#f28a1e';g.fillRect(0,0,96,H);g.fillStyle='#1c1005';g.font='700 78px "Barlow Condensed",sans-serif';g.textAlign='center';g.fillText(i+1,48,76);g.textAlign='left';g.fillStyle='#f1ead9';g.font='600 50px "Barlow Condensed",sans-serif';g.fillText(a?passend(g,C.name(a.key),B-(rest_?380:130)):'Frei',122,66);if(rest_){g.fillStyle='#f28a1e';g.font='600 34px "Barlow Condensed",sans-serif';g.textAlign='right';g.fillText('und '+rest_+' weitere',B-18,62)}});

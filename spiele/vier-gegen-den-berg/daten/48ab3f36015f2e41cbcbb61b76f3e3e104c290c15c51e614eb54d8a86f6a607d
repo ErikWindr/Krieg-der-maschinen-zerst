@@ -3,7 +3,7 @@ import {D} from './modelle.js';import {teileListe,weg,zurueck,preis,frei,fehlt,K
 import * as Ku from './kunden.js';import * as Dg from './diagnose.js';import {FUELL} from './tuning.js';
 export const DRECK=[.05,.10],dreckig=s=>!!s.dreck&&(s.dreck[0]>DRECK[0]||s.dreck[1]>DRECK[1]);
 // ---------- Auftragstafel ----------
-export function tafelFuellen(S,stufe){S.tafel||=[null,null,null,null];for(let i=0;i<4;i++)if(!S.tafel[i])for(let v=0;v<40&&!S.tafel[i];v++){const a=Ku.anfragen(S.kn=(S.kn||0)+1,stufe).find(a=>!S.tafel.some(t=>t&&(v<20&&t.a.fid===a.fid||t.a.fall===a.fall)));if(a)S.tafel[i]={a,wer:0,wn:'',key:null}}return S.tafel}
+export function tafelFuellen(S,stufe){S.tafel||=[null,null,null,null];for(let i=0;i<4;i++)if(!S.tafel[i])for(let v=0;v<40&&!S.tafel[i];v++){const a=Ku.anfragen(S.kn=(S.kn||0)+1,stufe,S.kunden||0).find(a=>!S.tafel.some(t=>t&&(v<20&&t.a.fid===a.fid||t.a.fall===a.fall)));if(a)S.tafel[i]={a,wer:0,wn:'',key:null}}return S.tafel}
 export const platzVon=(S,key)=>S.tafel?S.tafel.findIndex(t=>t?.key===key):-1;
 // ---------- Schäden, die erst bei uns entstanden sind ----------
 export const basis=s=>{const o={};for(const t of teileListe(s))o[t.id]=Math.round((s.z[t.id]??1)*100);return o};
