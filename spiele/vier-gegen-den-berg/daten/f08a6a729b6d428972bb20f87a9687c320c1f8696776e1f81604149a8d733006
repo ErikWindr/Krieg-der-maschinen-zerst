@@ -1,5 +1,5 @@
 // Teileregal an jeder Hebebühne, Lieferkisten auf der Palette und der Weg dazwischen: auspacken, tragen, einräumen
-import {THREE,V3,M4,scene,cam} from './kern.js';import {netz,stelle,verschmelzen,standard,HOCH,variante,D} from './modelle.js';import {teileListe} from './teile.js';import {BLECH} from './diagnose.js';
+import {THREE,V3,M4,scene,cam,vorTiefe} from './kern.js';import {netz,stelle,verschmelzen,standard,HOCH,variante,D,defekt,stufeVon,BIEGT,spaeter,stufig,verschmelzenStueck} from './modelle.js';import {teileListe} from './teile.js';import {BLECH} from './diagnose.js';
 let C=null;const R=[],K=[];let arm=null,armSig='',zeit=0;
 const EB=[.217,.857,1.457,2.057],HO=[.56,.52,.52,.62],BR=2.42,TI=.68;
 const schrift=(b,h,f)=>{const c=document.createElement('canvas');c.width=b;c.height=h;const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;f(c.getContext('2d'),b,h);t.neu=g=>{g(c.getContext('2d'),b,h);t.needsUpdate=true};return t};
@@ -24,7 +24,7 @@ export function ziele(S,ich,Q){const t=getragen(S,ich);if(t.length){R.forEach((r
   R.forEach((r,i)=>{const a=C.auto(i);if(a&&Math.hypot(r.p[0]-C.p()[0],r.p[2]-C.p()[2])<3.4)Q(r.p,2.2,'Regal ansehen: '+C.name(a.key),()=>C.ansehen(a))})}
 // ---------- Regal füllen: echte Teile, nach Größe eingeräumt ----------
 const _b=new THREE.Box3(),_m=new M4(),_q=new THREE.Quaternion();
-function einraeumen(a,l){const L=a.liste(),teil=[],out=[];for(const q of l){const t=L.karte.get(q.id);if(!t||t.fluessig)continue;const f=[];try{for(const [k,m] of a.form(t))f.push([k,m,q,t]);for(const x of a.s.lager)if(x.an===q.id){const y=L.karte.get(x.id);if(y&&!y.fluessig)for(const [k,m] of a.form(y))f.push([k,m,x,y])}}catch{continue}const G=[];_b.makeEmpty();for(const [k,m,q,t] of f){const g=t.rad!==undefined?netz(k):variante(k,q.roh?8:q.h);if(!g)continue;G.push([g,m]);if(!g.boundingBox)g.computeBoundingBox();_b.union(g.boundingBox.clone().applyMatrix4(m))}if(!G.length||_b.isEmpty())continue;const s=_b.getSize(new V3()),c=_b.getCenter(new V3());teil.push({G,s,c,v:s.x*s.y*s.z,n:G.reduce((x,[g])=>x+g.attributes.position.count,0),id:q.id})}
+function einraeumen(a,l){const L=a.liste(),teil=[],out=[];for(const q of l){const t=L.karte.get(q.id);if(!t||t.fluessig)continue;const f=[];try{for(const [k,m] of a.form(t))f.push([k,m,q,t]);for(const x of a.s.lager)if(x.an===q.id){const y=L.karte.get(x.id);if(y&&!y.fluessig)for(const [k,m] of a.form(y))f.push([k,m,x,y])}}catch{continue}const G=[];_b.makeEmpty();for(const [k,m,q,t] of f){const g=t.rad!==undefined?a.blech(t,k):defekt(variante(k,q.roh?8:q.h),q.roh?0:stufeVon(q.z??1),!BIEGT.test(t.id));if(!g)continue;G.push([g,m]);if(!g.boundingBox)g.computeBoundingBox();_b.union(g.boundingBox.clone().applyMatrix4(m))}if(!G.length||_b.isEmpty())continue;const s=_b.getSize(new V3()),c=_b.getCenter(new V3());teil.push({G,s,c,v:s.x*s.y*s.z,n:G.reduce((x,[g])=>x+g.attributes.position.count,0),id:q.id})}
   teil.sort((x,y)=>y.v-x.v);// drei Ebenen, Reihen von links nach rechts, in der Tiefe zwei bis drei hintereinander
   const reihe=EB.map((y,i)=>({y,h:HO[i],x:0,sp:[]}));let ecken=0,rest=0;const fach=reihe.splice(1,1)[0];
   // Kleinteile liegen sortiert in blauen Kästen auf dem zweiten Boden
@@ -36,9 +36,9 @@ function einraeumen(a,l){const L=a.liste(),teil=[],out=[];for(const q of l){cons
     const pos=new V3(TI/2-la.d-d/2,r.y+la.y+h/2+.002,-BR/2+s.x+(s.b-.02)/2);la.d+=d+.012;_m.makeTranslation(pos.x,pos.y,pos.z).multiply(new M4().makeScale(f,f,f)).multiply(B).multiply(new M4().makeTranslation(-t.c.x,-t.c.y,-t.c.z));for(const [g,m] of t.G)out.push([g,_m.clone().multiply(m)])}
   return{out,rest,da:teil.length-rest}}
 const sig=l=>l.map(q=>q.id+(q.z*10|0)+(q.h||0)+(q.roh||0)).join();
-function regal(i){const r=R[i],a=C.auto(i),l=a?a.s.lager.filter(q=>!q.an&&!q.sitzt):[],s=a?a.key+'|'+sig(l):'';if(s===r.sig)return false;r.sig=s;if(r.netz){r.netz.removeFromParent();r.netz.geometry.dispose();r.netz=null}
+function regal(i){const r=R[i],a=C.auto(i),l=a?a.s.lager.filter(q=>!q.an&&!q.sitzt):[],s=a?a.key+'|'+sig(l):'';if(s===r.sig)return false;/* Wer gerade zerlegt, räumt erst ein, wenn er kurz innehält */if(r.sig&&s!==r.neu){r.neu=s;r.ruhe=performance.now();return false}if(r.sig&&performance.now()-r.ruhe<900)return false;r.sig=s;
   let rest_=0;
-  if(a&&l.length){const {out,rest,da}=einraeumen(a,l),g=verschmelzen(out);r.zahl=[da,rest];rest_=rest;if(g){r.netz=new THREE.Mesh(g,a.mat);r.netz.castShadow=r.netz.receiveShadow=true;r.m.add(r.netz)}}
+  if(a&&l.length){const {out,rest,da}=einraeumen(a,l);r.zahl=[da,rest];rest_=rest;spaeter(r,verschmelzenStueck(out,true),g=>{if(r.netz){r.netz.removeFromParent();r.netz.geometry.dispose();r.netz=null}if(g){r.netz=vorTiefe(stufig(new THREE.Mesh(g,a.mat)));r.netz.castShadow=r.netz.receiveShadow=true;r.m.add(r.netz)}})}else{spaeter(r);if(r.netz){r.netz.removeFromParent();r.netz.geometry.dispose();r.netz=null}}
   r.T.neu((g,B,H)=>{g.fillStyle='#14191b';g.fillRect(0,0,B,H);g.fillStyle='#f28a1e';g.fillRect(0,0,96,H);g.fillStyle='#1c1005';g.font='700 78px "Barlow Condensed",sans-serif';g.textAlign='center';g.fillText(i+1,48,76);g.textAlign='left';g.fillStyle='#f1ead9';g.font='600 50px "Barlow Condensed",sans-serif';g.fillText(a?passend(g,C.name(a.key),B-(rest_?380:130)):'Frei',122,66);if(rest_){g.fillStyle='#f28a1e';g.font='600 34px "Barlow Condensed",sans-serif';g.textAlign='right';g.fillText('und '+rest_+' weitere',B-18,62)}});
   return true}
 let dran=0;
