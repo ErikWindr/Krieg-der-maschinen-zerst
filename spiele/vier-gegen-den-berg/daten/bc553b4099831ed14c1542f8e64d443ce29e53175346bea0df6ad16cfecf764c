@@ -39,6 +39,16 @@ export function fein(x,z){let h=grob(x,z);const mu=karte(0,x,z),fe=karte(2,x,z),
 // ---------- Kacheln 4 x 4 m mit 0,125 m Raster: Höhe, Schlammtiefe, Verformung ----------
 export const Z=.125,KA=32,KM=KA*Z,kach=new Map();export const stand={v:0,neu:[]};
 export function kachel(i,j,nur){const k=i*65536+j;let t=kach.get(k);if(t){t.u=W.zeit;return t}if(nur)return null;t={i,j,u:W.zeit,h:new Float32Array(33*33),m:new Float32Array(33*33),v:new Float32Array(33*33),f:0,s:0,an:false};for(let b=0;b<33;b++)for(let a=0;a<33;a++){fein(i*KM+a*Z,j*KM+b*Z);const o=b*33+a;t.h[o]=F.h;t.m[o]=F.m;if(a==16&&b==16){t.f=F.f;t.s=F.s;t.a=aufPlatte(i*KM+a*Z,j*KM+b*Z)?1:0}}const al=merk.get(k);if(al){for(let q=0;q<al.length;q++)t.v[q]=al[q]/200;t.an=true}kach.set(k,t);if(kach.size>2600)raeumen();return t}
+// Zweiter Prozessorkern: bestellt Kacheln, bevor jemand sie braucht. Fehlt er oder ist er zu langsam, rechnet das Spiel selbst
+export const HE={w:null,da:false,offen:new Map(),n:0};
+export function helferStart(){try{HE.w=new Worker(new URL('./helfer.js',import.meta.url),{type:'module'})}catch(e){console.info('Ohne Helfer',e);return}HE.w.onerror=()=>{HE.da=false;HE.w=null};HE.w.onmessage=e=>{const d=e.data;if(d.da){HE.da=true;return}if(d.fehler){HE.da=false;HE.w=null;return}const k=d.i*65536+d.j;HE.offen.delete(k);if(kach.has(k))return;HE.n++;const t={i:d.i,j:d.j,u:W.zeit,h:d.h,m:d.m,v:new Float32Array(33*33),f:d.f,s:d.s,a:d.a,an:false},al=merk.get(k);if(al){for(let q=0;q<al.length;q++)t.v[q]=al[q]/200;t.an=true}kach.set(k,t);if(kach.size>2600)raeumen()};
+  HE.w.postMessage({start:{a:W.hof.a,strassen:W.strassen,platz:W.platz,bauten:W.bauten,decks:W.decks.filter(d=>d.hof||d.halle).map(({x,z,tx,tz,l,b,hof,halle})=>({x,z,tx,tz,l,b,hof:!!hof,halle:!!halle}))}})}
+const RI=[];for(let a=-18;a<=18;a++)for(let b=-18;b<=18;b++){const d=Math.max(Math.abs(a),Math.abs(b));RI.push([d+Math.hypot(a,b)*.01,a,b])}RI.sort((p,q)=>p[0]-q[0]);let RZ=0,RX=1e9,RY=1e9;
+/* Von innen nach außen bestellen, was im Umkreis noch fehlt. Voraus zuerst, höchstens 40 auf einmal unterwegs */
+export function bestellen(x,z,vx,vz){if(!HE.da)return false;const n=HE.offen.size;if(n>=28){if(n&&W.zeit-(HE.zt||0)>8){HE.offen.clear()}return true}const v=Math.hypot(vx,vz),l=[],nimm=(i,j)=>{const k=i*65536+j;if(kach.has(k)||HE.offen.has(k))return;HE.offen.set(k,1);l.push([i,j])};
+  if(v>1)for(const t of[.6,1.4,2.4]){const i=Math.floor((x+vx*t)/KM),j=Math.floor((z+vz*t)/KM);for(let a=-3;a<=3;a++)for(let b=-3;b<=3;b++)if(l.length<14)nimm(i+a,j+b)}
+  const ci=Math.floor(x/KM),cj=Math.floor(z/KM);if(ci!==RX||cj!==RY){RX=ci;RY=cj;RZ=0}for(let e=0;e<260&&RZ<RI.length&&l.length+n<40;e++,RZ++)nimm(ci+RI[RZ][1],cj+RI[RZ][2]);
+  if(l.length){HE.zt=W.zeit;HE.w.postMessage({l})}return true}
 // Alte Kacheln vergessen, Spuren aber sparsam merken
 export const merk=new Map();function raeumen(){const l=[...kach.values()].sort((a,b)=>a.u-b.u);for(let q=0;q<900;q++){const t=l[q],k=t.i*65536+t.j;if(t.an){const a=new Int8Array(33*33);for(let o=0;o<a.length;o++)a[o]=klemm(Math.round(t.v[o]*200),-127,127);merk.set(k,a)}kach.delete(k)}}
 const B={y:0,m:0,mv:0,nx:0,ny:1,nz:0,f:0,s:0,deck:null};export {B as BO};

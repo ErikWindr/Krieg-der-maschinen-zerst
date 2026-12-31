@@ -1,0 +1,6 @@
+// Rechnet auf einem eigenen Prozessorkern die feinen Bodenkacheln voraus. Dieselben Formeln wie im Spiel, das Bild muss nicht darauf warten
+import {W,laden,kachel,kach} from './welt.js';
+const holen=async u=>{const r=await fetch(new URL(u,import.meta.url));if(!r.ok)throw new Error(u+' '+r.status);const b=await r.arrayBuffer(),k=new Uint8Array(b,0,2);return k[0]===0x1f&&k[1]===0x8b?new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():b};
+let da=false;onmessage=async e=>{const d=e.data;
+  if(d.start){try{const [b,k]=await Promise.all([holen('./dat/welt.bin'),fetch(new URL('./dat/welt.json',import.meta.url)).then(r=>r.json())]);laden(b,k);W.hof.a=d.start.a;W.strassen=d.start.strassen;W.platz=d.start.platz;W.bauten=d.start.bauten;W.decks=d.start.decks;da=true;postMessage({da:1})}catch(f){postMessage({fehler:String(f)})}return}
+  if(!da)return;for(const [i,j] of d.l){const t=kachel(i,j);kach.clear();postMessage({i,j,h:t.h,m:t.m,f:t.f,s:t.s,a:t.a},[t.h.buffer,t.m.buffer])}};
