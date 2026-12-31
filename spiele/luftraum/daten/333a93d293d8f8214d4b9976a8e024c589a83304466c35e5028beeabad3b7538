@@ -138,10 +138,62 @@ KARRIERE.center.stufen.push(
   P('frankfurt','Gewitterfront am Main','Die Front lässt nur schmale Wege.',{n:16,takt:47,zu:.3,ab:.2,wetter:'gewitter'}),
   P('london','Tor zum Atlantik','Der Verkehr aus Übersee trifft auf den Kontinent.',{n:19,takt:42,zu:.3,ab:.25,lesefehler:.06}),
   P('newyork','Der volle Himmel','Vierundzwanzig Flüge und ein Notsinkflug.',{n:24,takt:37,zu:.3,ab:.25,lesefehler:.07,notfall:1}));
+// Dritter Abschnitt: noch mehr Ground, und für jeden Arbeitsplatz eine Meisterklasse. Alles hängt hinten an, damit alte Sterne gültig bleiben. m: Meisterklasse, k: Königsklasse, er: so viel kommt zusätzlich dazwischen
+KARRIERE.ground.stufen.push(
+  S('Schichtbeginn um sechs','Die erste Welle des Tages. Alle wollen zugleich zurückstoßen.',{n:11,takt:50,an:.35,zeit:6.2}),
+  S('Suppe auf dem Vorfeld','Nebel. Vom Fenster aus siehst du nichts, der Bodenschirm zeigt alles.',{n:12,takt:50,an:.5,zeit:7.5,wetter:'nebel',lesefehler:.06}),
+  P('dresden','Kurze Wege','Ein kleines Vorfeld, auf dem sich trotzdem alle begegnen.',{n:9,takt:62,an:.5,hilfe:1}),
+  P('leipzig','Frachter auf Achse','Schwere Frachter kreuzen, Paketwagen warten. Halte die Wege frei.',{n:11,takt:56,an:.5,cross:.4,zeit:23}),
+  P('muenchen','Lange Rollwege','Von einem Ende zum anderen dauert es Minuten. Denk voraus.',{n:13,takt:50,an:.5,zeit:9}),
+  P('frankfurt','Das Vorfeld am Main','Drei Bahnen, zwei Terminals und Dutzende Kreuzungen.',{n:15,takt:46,an:.5,zeit:13,wetter:'wolkig'}),
+  P('paris','Drehkreuz mit Umwegen','Vier Pisten liegen weit draußen, dazwischen kreuzt sich alles.',{n:16,takt:45,an:.5,zeit:17,wetter:'regen',lesefehler:.06}),
+  P('losangeles','Stau in der Hufeisenkurve','Zwei Bahnpaare, ein enges Vorfeld. Wer hier zögert, blockiert alle.',{m:1,n:20,takt:39,an:.5,zeit:18,lesefehler:.08,er:1}),
+  P('newyork','Königsklasse Ground','Der berüchtigte Rollverkehr am Kennedy. Nachts, im Regen.',{m:1,k:1,n:26,takt:34,an:.5,zeit:22,wetter:'regen',lesefehler:.1,er:2}),
+  S('Zwei Notrufe, zwei Bahnen','Beide Bahnen voll, und es bleibt nicht bei einem Mayday.',{m:1,n:20,takt:41,an:.5,tower:1,cross:.25,zeit:17.8,wetter:'regen',lesefehler:.07,notfall:2,er:1}),
+  P('dresden','Eine Bahn, kein Spielraum','Dichter Nebel und doppelt so viel Verkehr wie sonst auf der einzigen Piste.',{m:1,n:15,takt:62,an:.5,tower:1,zeit:7,wetter:'nebel',lesefehler:.08,notfall:1,er:1}),
+  P('paris','Kreuzen im Minutentakt','Alle Landungen müssen über die Startbahnen. Jede Lücke zählt.',{m:1,n:20,takt:46,an:.6,tower:1,cross:.2,zeit:19,wetter:'wolkig',lesefehler:.08,er:2}),
+  P('dubai','Nur Schwergewichte','Fast jeder Start hinterlässt Wirbel. Rechne mit jeder Sekunde.',{m:1,n:19,takt:47,an:.5,tower:1,cross:.2,zeit:0.5,schwer:.92,notfall:1,er:2}),
+  P('london','Heathrow am Limit','Landung auf Landung, dazwischen ein Start. Den ganzen Tag, ohne Luft.',{m:1,n:24,takt:41,an:.5,tower:1,cross:.1,zeit:16,wetter:'regen',lesefehler:.09,notfall:1,er:2}),
+  P('newyork','Königsklasse Tower','Gewitter, voller Platz, zwei Notfälle. Wer das schafft, dem macht niemand mehr etwas vor.',{m:1,k:1,n:28,takt:37,an:.5,tower:1,cross:.2,zeit:18.7,wetter:'gewitter',lesefehler:.1,notfall:2,er:3}));
+KARRIERE.approach.stufen.push(
+  S('Doppelter Mayday','Zwei Notfälle in einer vollen Welle. Beide wollen zuerst landen.',{m:1,n:19,takt:55,an:.72,mix:1,lesefehler:.07,notfall:2,er:1}),
+  P('dresden','Eine Bahn im Sturm','Gewitter im Anflug und nur eine Piste, auf der alle landen wollen.',{m:1,n:12,takt:92,an:.8,wetter:'gewitter',mix:1,lesefehler:.06,er:1}),
+  P('tokio','Taifunreste','Zellen über der Bucht, schwere Jets, enge Abstände.',{m:1,n:15,takt:76,an:.7,wetter:'gewitter',mix:1,schwer:.4,lesefehler:.07,er:1}),
+  P('london','Kein Meter zu viel','Eine Landebahn, ein endloser Strom. Jede Meile Lücke ist eine verlorene Landung.',{m:1,n:15,takt:80,an:.85,mix:1,lesefehler:.08,er:2}),
+  P('dubai','Schwer, leicht, schwer','Großraumjets und kleine Maschinen im Wechsel. Die Wirbel verzeihen nichts.',{m:1,n:15,takt:80,an:.8,zeit:1,mix:1,schwer:.55,lesefehler:.08,notfall:1,er:2}),
+  P('frankfurt','Schichtende verschoben','Anflüge, Abflüge, ein Notfall und eine Front, die nicht weiterzieht.',{m:1,n:17,takt:72,an:.65,zeit:20,wetter:'gewitter',mix:1,lesefehler:.09,notfall:1,er:2}),
+  P('newyork','Königsklasse Approach','Der härteste Luftraum der Welt an seinem schlimmsten Abend.',{m:1,k:1,n:18,takt:74,an:.72,zeit:19,wetter:'gewitter',mix:1,schwer:.3,lesefehler:.1,notfall:2,er:3}));
+KARRIERE.center.stufen.push(
+  S('Zwei fallen aus der Reihe','Voller Sektor und zwei Notfälle, die nichts miteinander zu tun haben.',{m:1,n:23,takt:37,zu:.3,ab:.2,lesefehler:.07,notfall:2,er:1}),
+  P('dresden','Frontdurchzug','Ein breites Gewitterband. Alle wollen durch dieselbe Lücke.',{m:1,n:19,takt:42,zu:.35,ab:.2,wetter:'gewitter',lesefehler:.06,er:1}),
+  P('muenchen','Ferienbeginn','Alles fliegt nach Süden, und jeder möchte abkürzen.',{m:1,n:24,takt:36,zu:.25,ab:.25,wunsch:.7,lesefehler:.07,er:2}),
+  P('leipzig','Nacht der Frachter','Schwere Sinkflüge durch den Reiseverkehr, dazu müde Piloten.',{m:1,n:22,takt:38,zu:.5,ab:.15,zeit:2,schwer:.5,lesefehler:.12,notfall:1,er:1}),
+  P('london','Atlantikwelle','Dutzende Ankünfte aus Übersee, alle in denselben Höhen.',{m:1,n:26,takt:34,zu:.4,ab:.2,zeit:6,lesefehler:.08,notfall:1,er:2}),
+  P('paris','Streik nebenan','Der Nachbarsektor ist unterbesetzt. Sein Verkehr kommt zu dir.',{m:1,n:28,takt:32,zu:.3,ab:.25,wunsch:.3,lesefehler:.09,er:3}),
+  P('newyork','Königsklasse Center','Dreißig Flüge, eine Gewitterfront, zwei Notfälle. Viel Glück.',{m:1,k:1,n:30,takt:32,zu:.3,ab:.25,wetter:'gewitter',lesefehler:.1,notfall:2,er:3}));
 // Schichtlänge in Sekunden, sobald man kein Azubi mehr ist: Dann endet die Schicht nach der Uhr und nicht mit dem letzten Flug
-export const schichtDauer=(r,o)=>{const eine=r==='approach'&&o.platz&&['dresden','berlin','london','dubai','newyork'].includes(o.platz)?1.2:1;return Math.max(10,Math.min(20,Math.round((o.n*o.takt*eine+150)/60)))*60};
+export const schichtDauer=(r,o)=>{const eine=r==='approach'&&o.platz&&['dresden','berlin','london','dubai','newyork'].includes(o.platz)?1.2:1;return Math.max(10,Math.min(o.k?24:20,Math.round((o.n*o.takt*eine+150)/60)))*60};
 // So lange lief der Verkehr schon, bevor man die Frequenz übernimmt
 export const VORLAUF={ground:170,approach:420,center:840};
-export const RANG=[[0,'Ohne'],[4,'Bronze I'],[10,'Bronze II'],[18,'Bronze III'],[28,'Silber I'],[40,'Silber II'],[54,'Silber III'],[68,'Gold I'],[90,'Gold II'],[115,'Gold III'],[140,'Platin'],[165,'Diamant']];
+// ---------- Ausweichflughäfen ----------
+// Richtung vom eigenen Flughafen in Grad, Entfernung in Seemeilen, längste Bahn in Metern, Krankenhaus in der Nähe. Werte gerundet
+const A_=(id,en,de,kurs,nm,len,klinik)=>({id,n:{en,de},w:en.toLowerCase(),kurs,nm,len,klinik});
+export const AUSWEICH={falkenberg:[A_('neustadt','Neustadt','Neustadt',305,74,3300,1),A_('steinberg','Steinberg','Steinberg',70,96,3800,1),A_('waldorf','Waldorf','Waldorf',175,82,2100,0)],
+ leipzig:[A_('dresden','Dresden','Dresden',105,54,2850,1),A_('berlin','Berlin','Berlin',30,79,4000,1),A_('erfurt','Erfurt','Erfurt',245,55,2600,1)],
+ dresden:[A_('leipzig','Leipzig','Leipzig',285,54,3600,1),A_('berlin','Berlin','Berlin',345,75,4000,1),A_('prague','Prague','Prag',165,65,3700,1)],
+ berlin:[A_('leipzig','Leipzig','Leipzig',210,79,3600,1),A_('dresden','Dresden','Dresden',165,75,2850,1),A_('hamburg','Hamburg','Hamburg',305,140,3650,1)],
+ frankfurt:[A_('cologne','Cologne','Köln',310,74,3800,1),A_('stuttgart','Stuttgart','Stuttgart',165,85,3350,1),A_('nuremberg','Nuremberg','Nürnberg',110,102,2700,1)],
+ muenchen:[A_('nuremberg','Nuremberg','Nürnberg',340,74,2700,1),A_('salzburg','Salzburg','Salzburg',125,62,2750,1),A_('stuttgart','Stuttgart','Stuttgart',285,102,3350,1)],
+ newyork:[A_('newark','Newark','Newark',290,18,3350,1),A_('philadelphia','Philadelphia','Philadelphia',240,82,3650,1),A_('boston','Boston','Boston',50,162,3070,1)],
+ losangeles:[A_('ontario','Ontario','Ontario',80,41,3700,1),A_('sandiego','San Diego','San Diego',130,95,2850,1),A_('lasvegas','Las Vegas','Las Vegas',45,205,4400,1)],
+ london:[A_('gatwick','Gatwick','Gatwick',140,22,3300,1),A_('birmingham','Birmingham','Birmingham',320,80,3050,1),A_('bristol','Bristol','Bristol',265,86,2000,1)],
+ paris:[A_('orly','Orly','Orly',200,19,3650,1),A_('lille','Lille','Lille',10,92,2800,1),A_('brussels','Brussels','Brüssel',30,136,3600,1)],
+ dubai:[A_('sharjah','Sharjah','Schardscha',55,11,4050,1),A_('abudhabi','Abu Dhabi','Abu Dhabi',225,62,4100,1),A_('muscat','Muscat','Maskat',115,187,4000,1)],
+ tokio:[A_('narita','Narita','Narita',65,33,4000,1),A_('nagoya','Nagoya','Nagoya',255,140,3500,1),A_('sendai','Sendai','Sendai',15,165,3000,1)]};
+// Reiseziele, nach denen man die Piloten fragen kann
+export const STADT=[['Lisbon','Lissabon'],['Oslo','Oslo'],['Vienna','Wien'],['Dublin','Dublin'],['Athens','Athen'],['Madrid','Madrid'],['Prague','Prag'],['Helsinki','Helsinki'],['Zurich','Zürich'],['Warsaw','Warschau'],['Milan','Mailand'],['Copenhagen','Kopenhagen']];
+// Alle möglichen Ziele rund um den eigenen Flughafen, der eigene zuerst
+export const orte=()=>[{id:'heim',heim:1,n:PLATZ.ruf,w:PLATZ.ruf.en.toLowerCase(),kurs:0,nm:0,len:Math.max(...Object.values(BAHN).filter(b=>b.an).map(b=>Math.round((b.x0-b.x1)/50)*50)),klinik:1},...(AUSWEICH[PLATZ.id]||[])];
+export const RANG=[[0,'Ohne'],[4,'Bronze I'],[10,'Bronze II'],[18,'Bronze III'],[28,'Silber I'],[40,'Silber II'],[54,'Silber III'],[68,'Gold I'],[90,'Gold II'],[115,'Gold III'],[140,'Platin'],[165,'Diamant I'],[190,'Diamant II'],[215,'Diamant III'],[240,'Meister']];
 
 platzSetzen(null);

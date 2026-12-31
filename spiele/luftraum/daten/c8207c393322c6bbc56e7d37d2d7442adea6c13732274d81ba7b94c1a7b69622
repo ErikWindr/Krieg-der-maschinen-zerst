@@ -1,0 +1,38 @@
+// Lohn und Laden: Was man in den Schichten verdient und was man sich davon kaufen kann
+import {KARRIERE,PLAETZE} from './daten.js';import {apVon,stelle} from './geschichte.js';
+export const euro=n=>Math.round(n).toLocaleString('de-DE')+' €';
+// Kleines für den Schreibtisch, Ausrüstung mit Wirkung. ort: wo es danach steht
+export const WAREN=[
+ {id:'stift',g:'klein',n:'Kugelschreiber „KWW Air“',t:'Schreibt meistens. Liegt ab jetzt neben deiner Tastatur.',p:15},
+ {id:'stift2',g:'klein',n:'Vierfarbstift',t:'Blau für Anflüge, Rot für Abflüge, Grün für Überflüge. Schwarz ist immer leer.',p:35},
+ {id:'tasse1',g:'klein',n:'Tasse „Say again“',t:'Der Klassiker aus Rolfs Schublade.',p:45},
+ {id:'tasse2',g:'klein',n:'Tasse „Unable“',t:'Hält Kollegen auf Abstand, die nur kurz etwas fragen wollen.',p:60},
+ {id:'tasse3',g:'klein',n:'Tasse „Mayday, kein Kaffee“',t:'Bestätige mit Roger und schenk nach.',p:75},
+ {id:'ente',g:'klein',n:'Gummiente mit Headset',t:'Hört immer zu. Liest nie falsch zurück.',p:90},
+ {id:'kaktus',g:'klein',n:'Kaktus namens Cumulus',t:'Braucht so wenig Wasser wie Pavel Worte.',p:120},
+ {id:'modell',g:'klein',n:'Flugzeugmodell',t:'Ein kleiner Jet auf einem Ständer, in den Farben von KWW Air.',p:220},
+ {id:'lampe',g:'klein',n:'Schreibtischlampe',t:'Warmes Licht für die Nachtschicht.',p:260},
+ {id:'kaffee',g:'mittel',n:'Kaffeemaschine am Platz',t:'Wer einen Kaffee in der Hand hat, wartet geduldiger: Kollegen und Anrufer geben dir 40 Sekunden mehr.',p:650},
+ {id:'fern',g:'mittel',n:'Fernglas 20 × 80',t:'Holt den Endanflug doppelt so nah heran und nennt dir Typ, Höhe und Tempo.',p:1200},
+ {id:'headset',g:'mittel',n:'Headset mit Rauschfilter',t:'Die Piloten klingen klarer, das Rauschen wird deutlich leiser.',p:1500},
+ {id:'weitblick',g:'mittel',n:'Radar mit weiter Vorausschau',t:'Die Konfliktwarnung blickt anderthalbmal so weit voraus.',p:2600}];
+// Flughäfen: gelten für Center, Approach und Ground. Der Tower kommt extra dazu
+export const PREIS={dresden:800,leipzig:1100,berlin:1600,muenchen:2200,frankfurt:2800,paris:3000,london:3200,losangeles:3400,dubai:3800,tokio:4000,newyork:4600};
+export const towerPreis=id=>id==='falkenberg'?400:Math.round(PREIS[id]*.6/50)*50;
+// So lange muss man an einem Flughafen als Ground gearbeitet haben, bevor man dort den Tower bekommen kann
+export const TOWER_AB=id=>id==='falkenberg'?3600:2700;
+export const hat=(O,id)=>!!O.besitz?.[id];
+export const platzDa=(O,id)=>!id||id==='falkenberg'||hat(O,'p-'+id);
+export const towerDa=(O,id)=>hat(O,'t-'+(id||'falkenberg'));
+export const bodenZeit=(O,id)=>O.boden?.[id||'falkenberg']||0;
+export function kaufbar(O,id){if(hat(O,id))return{da:1};if(id.startsWith('p-')){const p=PREIS[id.slice(2)];return{p,geht:O.geld>=p}}if(id.startsWith('t-')){const o=id.slice(2),p=towerPreis(o),z=TOWER_AB(o)-bodenZeit(O,o);return{p,geht:platzDa(O,o)&&z<=0&&O.geld>=p,platz:!platzDa(O,o),zeit:Math.max(0,z)}}const w=WAREN.find(w=>w.id===id);return{p:w.p,geht:O.geld>=w.p}}
+export function kaufen(O,id){const k=kaufbar(O,id);if(k.da||!k.geht)return false;O.geld-=k.p;O.besitz[id]=1;return true}
+// Lohn: Stundensatz nach Stelle, dazu eine Zulage für gute Arbeit
+const SATZ={azubi:9,lotse:16,supervisor:26};
+export function lohn(O,s,ap,o={}){const e=s.ende;if(!e||e.art==='kollision')return{summe:0,l:[['Nach einer Kollision gibt es keinen Lohn',0]]};const st=stelle(O,ap).id,min=Math.max(1,Math.round(s.t/60)),l=[];if(s.fertig<1)return{summe:0,l:[['Noch kein Flug versorgt',0]]};
+  const g=Math.round(min*SATZ[st]*(o.frei?.5:1));l.push([`${min} Minuten als ${stelle(O,ap).n}`,g]);if(e.art==='fertig'&&!o.frei){if(e.sterne)l.push(['Zulage für gute Arbeit',Math.round(g*.25*e.sterne)]);if(o.meister)l.push(['Zuschlag Meisterklasse',Math.round(g*.6)]);if(o.neu>0)l.push([o.neu===1?'Ein neuer Stern':o.neu+' neue Sterne',o.neu*40])}
+  const n=s.log.filter(x=>/an den Anflug|weicht nach|fliegt nach/.test(x.t)).length;if(n)l.push(['Notfall gut geführt',40*n]);return{summe:l.reduce((a,b)=>a+b[1],0),l}}
+// Alte Spielstände: Wer schon an einem Flughafen gearbeitet hat, behält ihn, dazu gibt es Startgeld für die bisherige Arbeit
+export function uebernehmen(O){if(O.besitz)return;O.besitz={};O.boden={};O.geld=0;let n=0;for(const k in O.sterne||{}){const [r,i]=k.split('-'),o=KARRIERE[r]?.stufen[+i];if(!o)continue;n+=O.sterne[k];const pl=o.platz||'falkenberg';if(o.platz)O.besitz['p-'+pl]=1;if(r==='ground'){if(o.tower)O.besitz['t-'+pl]=1;O.boden[pl]=(O.boden[pl]||0)+900}}
+  for(const k in O.rekord||{}){const p=PLAETZE.find(p=>k.startsWith(p[0]+'-'));if(p&&p[0]!=='falkenberg')O.besitz['p-'+p[0]]=1;if(/ground$/.test(k))O.besitz['t-'+(p?.[0]||'falkenberg')]=1}O.geld=Math.min(6000,n*40+Math.round((O.dienst||0)/3600*150))}
+export {apVon};
