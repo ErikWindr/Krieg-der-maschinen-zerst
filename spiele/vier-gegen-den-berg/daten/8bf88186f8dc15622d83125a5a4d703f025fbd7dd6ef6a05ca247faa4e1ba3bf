@@ -1,0 +1,45 @@
+// Die gemeinsame Firma: Auftragstafel, nächste Schritte am Fahrzeug, fremde Schäden und der Abgleich von Geld, Lager und Werkzeug zwischen den Mitspielern
+import {D} from './modelle.js';import {teileListe,weg,zurueck,preis,frei,fehlt,KREISE} from './teile.js';
+import * as Ku from './kunden.js';import * as Dg from './diagnose.js';import {FUELL} from './tuning.js';
+export const DRECK=[.05,.10],dreckig=s=>!!s.dreck&&(s.dreck[0]>DRECK[0]||s.dreck[1]>DRECK[1]);
+// ---------- Auftragstafel ----------
+export function tafelFuellen(S,stufe){S.tafel||=[null,null,null,null];for(let i=0;i<4;i++)if(!S.tafel[i])for(let v=0;v<40&&!S.tafel[i];v++){const a=Ku.anfragen(S.kn=(S.kn||0)+1,stufe).find(a=>!S.tafel.some(t=>t&&(v<20&&t.a.fid===a.fid||t.a.fall===a.fall)));if(a)S.tafel[i]={a,wer:0,wn:'',key:null}}return S.tafel}
+export const platzVon=(S,key)=>S.tafel?S.tafel.findIndex(t=>t?.key===key):-1;
+// ---------- Schäden, die erst bei uns entstanden sind ----------
+export const basis=s=>{const o={};for(const t of teileListe(s))o[t.id]=Math.round((s.z[t.id]??1)*100);return o};
+export function eigenschaden(s){const a=s.auftrag,B=a?.basis;if(!B)return[];const o=[];for(const t of teileListe(s)){if(a.t.includes(t.id)||t.fest||t.fluessig||!(t.id in B))continue;const z=s.z[t.id]??1,b=B[t.id]/100;if(b-z>.10)o.push({id:t.id,n:t.n,p:Math.round(preis(t,1,s)*Math.min(1,.35+(b-z)))})}return o}
+// ---------- Was ist als Nächstes zu tun? lage: {halle,buehne,hoch,wasch,abholung,fahrer} ----------
+export function schritte(s,lage){const o=[],a=s.auftrag,L=teileListe(s),n=i=>L.karte.get(i)?.n||i,neu=i=>s.lager.some(q=>q.id===i&&!q.an&&q.z>=.7);const X=(t,id)=>o.push({t,id}),besorgen=i=>(lage.ware?.(i)||'Bestellen: ')+n(i);if(!a){const k=L.filter(t=>!t.fest&&!s.weg[t.id]&&(s.z[t.id]??1)<.3);for(const t of L.filter(t=>s.weg[t.id]===1&&!t.fluessig).slice(0,3))X((s.lager.some(q=>q.id===t.id)?'Einbauen: ':'Bestellen: ')+t.n,t.id);for(const t of k.slice(0,4))X('Erneuern: '+t.n,t.id);if(s.elek?.length)X('Elektrikfehler suchen, Taste O');if(s.km>s.service)X('Service ist fällig');if(dreckig(s)&&!lage.halle)X('Vor der Werkstatt waschen');return o}
+  const ma=Ku.mangel(s);if(lage.bringt){X('Kunde fährt vor');return o}if(!ma.length){if(lage.hoch)X('Hebebühne ganz ablassen, Tragarme zurück');if(!lage.abholung){X('Auf einen Abholplatz vor der Halle fahren')}else X(lage.fahrer?'Motor aus und aussteigen':'Fahrzeug übergeben, Taste F am Fahrzeug');return o}
+  if(!lage.halle){if(dreckig(s))X('Zum Waschplatz fahren und waschen');X('In eine freie Halle auf die Bühne fahren')}
+  if(a.elek&&s.elek?.length)X('Fehler auslesen mit O, dann durchmessen: '+KREISE[a.elek].n);
+  if(a.um&&s.art[a.um.slot]!==a.um.id){if(!lage.zub?.(a.um.id))X((lage.ware?.(a.um.id)||'Bestellen: ')+a.um.n);X('In der Halle anbauen: Tab, Reiter Anbauen. Die Anleitung liegt bei')}for(const k in s.lern||{})X('Anlernen mit dem Diagnosegerät, Taste O: '+s.lern[k]);
+  const un=Dg.offen(s);if(un.length){X('Suchbereich: '+Dg.hinweis(s));X('Fehlerspeicher lesen mit O, dann im Schraubmodus mit P die markierten Teile prüfen')}else if(a.diag)for(const i of a.los||[])if(s.lose?.[i])X('Festziehen: '+n(i)+', '+(L.karte.get(i)?.nm||20)+' Nm',i);
+  for(const i in s.roh||{})if(!s.weg[i])X('Ausbauen und lackieren: '+n(i),i);if((s.z.bremsfluessigkeit??1)<.25&&!a.t.includes('bremsfluessigkeit')&&!s.weg.bremsfluessigkeit)X('Bremse entlüften: Bremsflüssigkeit erneuern','bremsfluessigkeit');
+  for(const i of a.t){if(un.includes(i))continue;const z=s.z[i]??1,w=s.weg[i];if(!w&&z>=.7)continue;if(w){const f=fehlt(s,L,i);if(!neu(i)&&w!=='mit')X(besorgen(i),i);else X('Einbauen: '+n(f[0]||i),f[0]||i)}else{const p=weg(s,L,i);if(!neu(i))X(Dg.BLECH.test(i)&&z>=.08?'Aufarbeiten oder bestellen: '+n(i):besorgen(i),i);if(p.length>1)X('Zuerst ausbauen: '+n(p[0]),i);else X('Ausbauen: '+n(i),i)}if(o.length>5)break}
+  if(o.length<4){const zu=zurueck(s,L).filter(i=>!a.t.includes(i)||neu(i));if(zu.length)X('Wieder einbauen: '+n(zu[0])+(zu.length>1?' und '+(zu.length-1)+' weitere':''),zu[0])}return o}
+// ---------- Abgleich ----------
+// Geld und Punkte als Unterschied, Listen als Zu- und Abgänge. So darf jeder gleichzeitig handeln, ohne dass etwas verloren geht
+const EINZEL=['auftrag','touren','etappe','berg','lampe','lampeIn','bruecke','fund','fertig','kn','kz','kunden','tafel','weit','ziel','eigen'];let sch=null,nr=0;
+const J=JSON.stringify,zaehl=l=>{const m=new Map();for(const q of l){const k=J(q);m.set(k,(m.get(k)||0)+1)}return m};
+const rein=(q,t)=>({...q,von:q.von-t,bis:q.bis-t}),raus=(q,t)=>({...q,von:q.von+t,bis:q.bis+t});
+function listen(S){const o={};for(const f in S.zub)o['z'+f]=S.zub[f];for(const k in S.fz)if(S.fz[k])o['l'+k]=S.fz[k].lager;return o}
+export function schatten(S){sch={geld:S.geld,ep:S.ep,ez:{},w:[...S.werkz],fz:[...S.wagen],b:new Set(S.best.map(b=>b.u)),p:new Set(S.post.map(b=>b.u)),l:{}};for(const k of EINZEL)sch.ez[k]=J(S[k]);const L=listen(S);for(const k in L)sch.l[k]=zaehl(L[k])}
+export const lagerMerken=(S,k)=>{if(sch&&S.fz[k])sch.l['l'+k]=zaehl(S.fz[k].lager)},lagerVergessen=k=>{if(sch)delete sch.l['l'+k]};
+export const marke=ich=>ich+'-'+(++nr)+'-'+(Date.now()%1e6);
+export function abgleich(S,ich){if(!sch)return null;const o={},t=Date.now();if(S.geld!==sch.geld){o.g=S.geld-sch.geld;sch.geld=S.geld}if(S.ep!==sch.ep){o.e=S.ep-sch.ep;sch.ep=S.ep}for(const k of EINZEL){const j=J(S[k]);if(j!==sch.ez[k]&&!(k==='lampe'&&Math.abs((S[k]||0)-(+sch.ez[k]||0))<.004)){(o.s||={})[k]=S[k]??null;sch.ez[k]=j}}
+  const wn=S.werkz.filter(w=>!sch.w.includes(w));if(wn.length){o.w=wn;sch.w=[...S.werkz]}const fn=S.wagen.filter(w=>!sch.fz.includes(w));if(fn.length){o.f=fn;sch.fz=[...S.wagen]}
+  for(const [k,n] of[['best','b'],['post','p']]){for(const q of S[k])q.u||=marke(ich);const da=new Set(S[k].map(q=>q.u)),zu=S[k].filter(q=>!sch[n].has(q.u)),we=[...sch[n]].filter(u=>!da.has(u));if(zu.length||we.length){o[n]=[zu.map(q=>rein(q,t)),we];sch[n]=da}}
+  const L=listen(S);for(const k in L){const a=sch.l[k]||new Map(),b=zaehl(L[k]),zu=[],we=[];for(const [q,n] of b)for(let i=a.get(q)||0;i<n;i++)zu.push(q);for(const [q,n] of a)for(let i=b.get(q)||0;i<n;i++)we.push(q);if(zu.length||we.length)(o.l||={})[k]=[zu,we];sch.l[k]=b}
+  return Object.keys(o).length?o:null}
+export function anwenden(S,o){const t=Date.now(),R=Number.isFinite;if(R(o.g)){S.geld+=o.g;if(sch)sch.geld+=o.g}if(R(o.e)){S.ep+=o.e;if(sch)sch.ep+=o.e}if(o.s)for(const k of EINZEL)if(k in o.s){S[k]=o.s[k];if(sch)sch.ez[k]=J(S[k])}
+  for(const [k,n] of[['werkz','w'],['wagen','f']])for(const q of o[k==='werkz'?'w':'f']||[]){if(!S[k].includes(q))S[k].push(q);const z=sch?.[k==='werkz'?'w':'fz'];if(z&&!z.includes(q))z.push(q)}
+  for(const [k,n] of[['best','b'],['post','p']])if(o[n]){for(const q of o[n][0])if(!S[k].some(x=>x.u===q.u)){S[k].push(raus(q,t));sch?.[n].add(q.u)}for(const u of o[n][1]){const i=S[k].findIndex(x=>x.u===u);if(i>=0)S[k].splice(i,1);sch?.[n].delete(u)}}
+  for(const k in o.l||{}){const f=k.slice(1),l=k[0]==='z'?(S.zub[f]||=[]):S.fz[f]?.lager;if(!l)continue;for(const q of o.l[k][1]){const i=l.findIndex(x=>J(x)===q);if(i>=0)l.splice(i,1)}for(const q of o.l[k][0])l.push(JSON.parse(q));if(sch)sch.l[k]=zaehl(l)}}
+// Ganzer Firmenstand für neue Mitspieler, Fahrzeuge kommen einzeln
+export const paket=S=>{const t=Date.now(),o={};for(const k in S)if(!['fz','hof','ort','akt'].includes(k))o[k]=S[k];o.best=S.best.map(q=>rein(q,t));o.post=S.post.map(q=>rein(q,t));o.lager={};for(const k in S.fz)if(S.fz[k])o.lager[k]=S.fz[k].lager;return JSON.parse(J(o))};
+export const auspacken=p=>{const t=Date.now(),lager=p.lager;delete p.lager;p.best=p.best.map(q=>raus(q,t));p.post=p.post.map(q=>raus(q,t));return{S:p,lager}};
+export const schluss=()=>{sch=null};
+
+// Große Abgleiche passen nicht in eine Nachricht: Ablagen in Stücke teilen
+export function stuecke(o){if(!o.l||J(o).length<5000)return[o];const {l,...rest}=o,a=Object.keys(rest).length?[rest]:[];for(const k in l)for(const [n,q] of[[1,l[k][1]],[0,l[k][0]]])for(let i=0;i<q.length;i+=50)a.push({l:{[k]:n?[[],q.slice(i,i+50)]:[q.slice(i,i+50),[]]}});return a}

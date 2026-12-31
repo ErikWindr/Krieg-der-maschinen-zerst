@@ -1,0 +1,14 @@
+// Motorklang, Probe für Probe gerechnet: Zündfolge, Abgasrohr mit Laufzeit, Ansauggeräusch, Dieselnageln, Lader, Anlasser
+class M extends AudioWorkletProcessor{constructor(){super();this.p={rpm:0,last:0,zyl:4,diesel:0,laut:1,innen:0,lad:0,anl:0,zust:1,an:0};this.z={...this.p};this.ph=0;this.e=new Float32Array(16);this.a=new Float32Array(4096);this.b=new Float32Array(4096);this.i=0;this.l1=this.l2=this.l3=this.hp=this.n1=this.kn=this.tp=this.ap=0;this.port.onmessage=m=>Object.assign(this.z,m.data);this.s=1;this.je=1;this.vf=0}
+ r(){this.s=Math.imul(this.s,1664525)+1013904223|0;return this.s/2147483648}
+ process(_,o){const O=o[0][0],p=this.p,z=this.z,n=z.zyl|0||4;for(let k=0;k<O.length;k++){p.rpm+=(z.rpm-p.rpm)*.0022;p.last+=(z.last-p.last)*.0016;p.innen+=(z.innen-p.innen)*.0008;p.lad+=(z.lad-p.lad)*.0002;p.anl+=(z.anl-p.anl)*.002;p.laut+=(z.laut-p.laut)*.001;
+   const rps=p.rpm/60;this.ph+=rps/2/sampleRate*n;if(this.ph>=1){this.ph-=1;this.je=(this.je+1)%n;const miss=z.an&&(z.zust>.62||Math.abs(this.r())<z.zust*1.35);/* V8 mit ungleichen Bänken blubbert */const g=n===8?[1,.72,.95,.62,1.05,.7,.9,.66][this.je]:n===5?[1,.9,.97,.86,.94][this.je]:1-.07*(this.je%2);this.vf=miss?g*(.34+.75*p.last)*(1+.12*this.r()):.05;this.t=0;if(z.diesel&&miss)this.kn=(.30+.45*p.last)*(.7+.3*Math.abs(this.r()))}
+   this.t=(this.t||0)+1;const T=this.t/sampleRate,br=46+p.rpm*.012;let x=this.vf*Math.exp(-T*br)*Math.sin(6.2832*(58+n*3+p.rpm*.010)*T)*2.0;x+=this.vf*Math.exp(-T*br*3.2)*this.r()*.42;const ra=this.r();this.n1+=(ra-this.n1)*(.05+.25*p.last);x+=this.n1*(.02+.16*p.last)*Math.min(1,p.rpm/2600)*(.6+.4*Math.sin(this.ph*6.283));
+   // Zwei Rohrlängen mit Rückwurf
+   const d1=(sampleRate*(.0068+.0012*(n/8)))|0,d2=(sampleRate*.0109)|0;const y1=this.a[(this.i-d1)&4095],y2=this.b[(this.i-d2)&4095];const u=x-y1*.46,w=x*.7-y2*.52;this.a[this.i&4095]=u;this.b[this.i&4095]=w;this.i++;let y=u*.62+w*.5;
+   if(this.kn>.001){y+=this.kn*ra*.5+this.kn*Math.sin(T*6.283*2300)*.22;this.kn*=.9968-.0008*p.last}
+   const me=Math.sin(this.ph*6.283*2)*.03+Math.sin(this.ph*6.283*5.5)*.014;y+=me*Math.min(1,p.rpm/1500);
+   if(p.lad>.02){this.tp+=6.283*(2600+5200*p.lad)/sampleRate;y+=Math.sin(this.tp)*.017*p.lad+ra*.022*p.lad}
+   if(p.anl>.02){this.ap+=6.283*(p.rpm*1.05+90)/sampleRate;y=y*.4+p.anl*(Math.sin(this.ap)*.10+Math.sin(this.ap*2.02)*.09+Math.sin(this.ap*9.1)*.035+ra*.03)*(1+.55*Math.sin(this.ph*6.283))}
+   const f=.75-.66*p.innen;this.l1+=(y-this.l1)*f;this.l2+=(this.l1-this.l2)*(f+.12);this.hp+=(this.l2-this.hp)*.0025;O[k]=Math.tanh((this.l2-this.hp)*1.15*p.laut)*.85*Math.min(1,p.rpm/60+p.anl)}return true}}
+registerProcessor('motor',M);
