@@ -1,6 +1,6 @@
 // Menschen: Gelenkketten für Fahrer, Fußgänger und Schrauber. Alle Haltungen werden berechnet, Hände greifen echte Punkte (Lenkrad, Schalthebel, Schraube)
 import {THREE,V3,M4,Q4,T,cam,textur} from './kern.js';import {leuteLaden,leuteBauen,leuteAnfang,leutePerson,leuteEnde,LE} from './leute.js';import {boden} from './welt.js';import {HOCH as HOCH_,D} from './modelle.js';
-export async function figurenLaden(){T.stoff_n=await textur('./tex/stoff_n.jpg',false);await leuteLaden();leuteBauen();cam.layers.enable(1)}
+export async function figurenLaden(){T.stoff_n=await textur('./tex/stoff_n.jpg',false);await leuteLaden();leuteBauen();cam.layers.enable(2)}
 const C=h=>new THREE.Color(h),FARB=[[C('#c79a7d'),C('#5b6b3a'),C('#4a4238'),C('#241d18'),C('#2b1c12'),C('#777777'),C('#c0451a')],[C('#a8775a'),C('#8a2d1c'),C('#2d3440'),C('#1c1a19'),C('#15100c'),C('#777777'),C('#d8a020')],[C('#d8ae94'),C('#1f5a63'),C('#5a5040'),C('#2a201a'),C('#6b4a26'),C('#777777'),C('#30a090')],[C('#7d5540'),C('#b07a18'),C('#33373a'),C('#201a16'),C('#0e0b09'),C('#777777'),C('#e0c020')]];
 const L=Array.from({length:19},()=>new M4()),v=(x=0,y=0,z=0)=>new V3(x,y,z),q0=new Q4(),NULL=new M4().makeScale(0,0,0);
 // Drehung, die eine Ruherichtung samt Gelenkachse auf Zielrichtung und Zielachse legt

@@ -31,6 +31,15 @@ export const offen=s=>{const a=s.auftrag;return a?.diag?ursachen(a).filter(i=>!g
 export const verdeckt=(s,id)=>!!s.auftrag?.diag&&!s.auftrag.bek?.includes(id)&&!gefunden(s,id);
 export const hinweis=s=>{const o=offen(s);return o.length?gebiet(s,o[0]):''};
 // ---------- Karosserie: Instandsetzen und Lackieren ----------
-export const LACKPLAN=[['Delle von innen ausbeulen',2.6,'metall'],['Spachteln und aushärten lassen',2.2,'schraub'],['Schleifen: P80, P180, dann P400',2.8,'schleif'],['Reinigen und abkleben',1.4,'papier'],['Grundieren',2.0,'lack'],['Basislack in zwei Gängen',2.6,'lack'],['Klarlack auftragen',2.2,'lack'],['Bei 60 Grad trocknen, dann polieren',2.6,'schleif']];
-export const lackAb=q=>q.roh||q.z>=.86?2:0;// Neuteile werden nur geschliffen und lackiert
+// Kennung, Text, Dauer, Geräusch. Nicht jedes Teil braucht jeden Schritt
+export const LACKPLAN=[['Delle von innen ausbeulen',2.6,'metall'],['Spachteln und aushärten lassen',2.2,'schraub'],['Schleifen: P80, P180, dann P400',2.8,'schleif'],['Reinigen, entfetten und abkleben',1.4,'papier'],['Grundieren',2.0,'lack'],['Grundierung schleifen: P500',1.8,'schleif'],['Basislack in zwei Gängen',2.6,'lack'],['Klarlack auftragen',2.2,'lack'],['Bei 60 Grad trocknen, dann polieren',2.6,'schleif']];
+// Anbauteile aus Kunststoff werden warm zurückgeformt. Die Geländewagen haben Stoßfänger aus Stahl
+export const kunststoff=(id,fid)=>/^(spiegel_|spoiler$|verbreiterung_)/.test(id)||!!D.fz[fid]?.pkw&&/^stoss_/.test(id);
+const LACKNEU=[2,3,6,7,8];
+export const lackWeg=q=>q.roh||q.z>=.86?LACKNEU:LACKPLAN.map((_,i)=>i);// Neuteile sind schon grundiert
+export const lackText=(q,i,ku)=>q.roh&&i===2?'Grundierung mit Schleifvlies mattieren':ku&&i===0?'Mit Heißluft erwärmen und zurückformen':ku&&i===4?'Haftvermittler für Kunststoff, dann grundieren':LACKPLAN[i][0];
+export const lackTipp=(q,i,ku)=>q.roh&&i===2?'Nur anrauen. Wer durchschleift, muss neu grundieren':ku&&i===0?'Gleichmäßig wärmen, höchstens 80 Grad, von innen drücken':ku&&i===4?'Ohne Haftvermittler blättert der Lack von Kunststoff ab':['Hammer und Gegenhalter, von außen nach innen','Dünn auftragen, nicht über 2 mm','Immer eine Körnung feiner, Übergänge fühlen','Silikonentferner, dann Kreppband','Kreuzgang, 20 Minuten ablüften','Bis die Fläche gleichmäßig matt ist, dann entstauben','Farbton nach Farbcode des Fahrzeugs, zwischen den Gängen ablüften','Zwei nasse Gänge, Läufer vermeiden','Danach mit P2000 und Politur auf Glanz'][i];
+// Der nächste nötige Schritt ab i, am Ende die Länge des Plans
+export const lackNach=(q,i)=>lackWeg(q).find(k=>k>=i)??LACKPLAN.length;
+export const lackAb=q=>lackNach(q,0);
 export const lackPreis=(t,q)=>Math.round(38+t.pr*(q.roh?.10:.12+.22*(1-q.z)));

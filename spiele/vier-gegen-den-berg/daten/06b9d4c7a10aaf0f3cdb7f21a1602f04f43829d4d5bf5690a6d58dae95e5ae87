@@ -1,9 +1,12 @@
 // Die gemeinsame Firma: Auftragstafel, nächste Schritte am Fahrzeug, fremde Schäden und der Abgleich von Geld, Lager und Werkzeug zwischen den Mitspielern
-import * as Pz from './pruefung.js';import {D} from './modelle.js';import {teileListe,weg,zurueck,preis,frei,fehlt,KREISE} from './teile.js';
+import * as Pz from './pruefung.js';import {D} from './modelle.js';import {GERAET,teileListe,weg,zurueck,preis,frei,fehlt,KREISE} from './teile.js';
 import * as Ku from './kunden.js';import * as Dg from './diagnose.js';import {FUELL} from './tuning.js';import * as Ab from './ablauf.js';
 export const DRECK=[.05,.10],dreckig=s=>!!s.dreck&&(s.dreck[0]>DRECK[0]||s.dreck[1]>DRECK[1]);
 // ---------- Auftragstafel ----------
-export function tafelFuellen(S,stufe){S.tafel||=[null,null,null,null];/* Was sich noch nicht bestellen lässt, verschwindet von der Tafel */S.tafel=S.tafel.map(t=>t&&!t.wer&&!t.key&&!Ku.machbar(t.a,stufe)?null:t);for(let i=0;i<4;i++)if(!S.tafel[i])for(let v=0;v<40&&!S.tafel[i];v++){const a=Ku.anfragen(S.kn=(S.kn||0)+1,stufe,S.kunden||0).find(a=>!S.tafel.some(t=>t&&(v<20&&t.a.fid===a.fid||t.a.fall===a.fall)));if(a)S.tafel[i]={a,wer:0,wn:'',key:null}}return S.tafel}
+let KU_=null;export const kursRegel=f=>{KU_=f};
+/* Aufträge gibt es nur für Geräte, die in der Werkstatt stehen. Was am Lehrgang scheitert, hängt höchstens einmal an der Tafel */
+export const geraetDa=(S,a)=>Ku.anforderung(a).br.every(g=>S.werkz.includes(g));
+export function tafelFuellen(S,stufe){S.tafel||=[null,null,null,null];/* Was sich noch nicht bestellen lässt, verschwindet von der Tafel */S.tafel=S.tafel.map(t=>t&&!t.wer&&!t.key&&!Ku.machbar(t.a,stufe)?null:t&&!t.wer&&!t.key&&!geraetDa(S,t.a)?null:t);for(let i=0;i<4;i++)if(!S.tafel[i])for(let v=0;v<90&&!S.tafel[i];v++){const a=Ku.anfragen(S.kn=(S.kn||0)+1,stufe,S.kunden||0).find(a=>geraetDa(S,a)&&(!KU_||KU_(Ku.anforderung(a))||v>70||(i===3||v>12)&&!S.tafel.some(t=>t&&!t.key&&!KU_(Ku.anforderung(t.a))))&&!S.tafel.some(t=>t&&(v<20&&t.a.fid===a.fid||t.a.fall===a.fall)));if(a)S.tafel[i]={a,wer:0,wn:'',key:null}}return S.tafel}
 export const platzVon=(S,key)=>S.tafel?S.tafel.findIndex(t=>t?.key===key):-1;
 // ---------- Schäden, die erst bei uns entstanden sind ----------
 export const basis=s=>{const o={};for(const t of teileListe(s))o[t.id]=Math.round((s.z[t.id]??1)*100);return o};
@@ -13,7 +16,7 @@ export function bedarf(S,key,SPEZ){const s=S.fz[key],o={t:new Map(),um:null,wz:n
   /* Was noch nicht ausgebaut und geprüft ist, lässt sich nicht bestellen */const set_=o.t.set.bind(o.t);o.t.set=(i,w)=>set_(i,w==='fehlt'&&Pz.gesperrt(s,L.karte.get(i))?'pruefen':w);
   for(const t of L){if(t.fest)continue;const i=t.id,neu_=a?.t.includes(i);if(neu_){if(Dg.verdeckt(s,i)){if((s.z[i]??1)<.7&&!s.weg[i])o.unklar=true;if(s.weg[i]!==1)continue}if(!s.weg[i]&&(s.z[i]??1)>=.7)continue;o.t.set(i,wo(i,.7))}else if(s.weg[i]===1&&!Ab.passende(s,L,i).length)o.t.set(i,wo(i,Ab.mindest(s,i)));else if((!a||!t.fluessig&&s.unf?.[i]&&(s.z[i]??1)<.3)&&!s.weg[i]&&(s.z[i]??1)<(t.fluessig?.25:Ab.GRENZE))o.t.set(i,wo(i,Ab.GRENZE))}
   if(a?.um&&s.art[a.um.slot]!==a.um.id)o.um={id:a.um.id,n:a.um.n,pr:a.um.pr,wo:(S.zub[s.fid]||[]).includes(a.um.id)?'lager':un.some(b=>b.id===a.um.id)?'unterwegs':'fehlt'};
-  const w=new Set();for(const [i] of o.t){if(!s.weg[i])for(const q of weg({...s},L,i))w.add(L.karte.get(q).wz);w.add(L.karte.get(i).wz)}for(const k of w)if(SPEZ[k]&&!S.werkz.includes(k))o.wz.set(k,un.some(b=>b.id===k)?'unterwegs':'fehlt');return o}
+  const w=new Set();for(const [i] of o.t){if(!s.weg[i])for(const q of weg({...s},L,i)){w.add(L.karte.get(q).wz);if(SPEZ[L.karte.get(q).gar])w.add(L.karte.get(q).gar);if(q==='block')w.add('montagestaender')}w.add(L.karte.get(i).wz)}for(const k of w)if(SPEZ[k]&&!S.werkz.includes(k))o.wz.set(k,un.some(b=>b.id===k)?'unterwegs':'fehlt');return o}
 // Reicht das Geld nicht für die Teile, zahlt der Kunde etwas an. So ist jeder Auftrag zu schaffen
 export function anzahlung(S,s,SPEZ,ids){const a=s.auftrag,L=teileListe(s),w=new Set();let k=ids?0:a.um?.pr||0;for(const i of ids||a.t){k+=preis(L.karte.get(i),1,s);for(const q of weg({...s,weg:{}},L,i))w.add(L.karte.get(q).wz)}for(const q of w)if(SPEZ[q]&&!S.werkz.includes(q))k+=SPEZ[q][1];const f=k*1.12-S.geld;if(f<=0)return 0;const v=Math.min(Math.ceil(f/50)*50,Math.max(0,Math.floor((a.lohn-(a.vor||0))*.85/10)*10));a.vor=(a.vor||0)+v;S.geld+=v;return v}
 // ---------- Was ist als Nächstes zu tun? lage: {halle,buehne,hoch,wasch,abholung,fahrer} ----------

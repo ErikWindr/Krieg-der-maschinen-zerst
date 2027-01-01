@@ -36,3 +36,5 @@ dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:3px 14px}dt{font-wei
 #ware,#tafw{align-items:start}
 
 #s-pruef{left:auto!important;right:4vw!important;transform:translateY(-50%);width:min(430px,44vw)}#s-pruef h2{margin:0 0 6px}#prf .pz{font-weight:700;font-size:1.15em;margin:0 0 10px}#prf .pz.r{color:#ff8a70}#prf .pz.g{color:#9fd98a}#prf nav{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}#prf .pmess{background:#0c1113;border-radius:6px;padding:14px 16px;margin:10px 0;display:grid;gap:6px}#prf .pmess b{font-size:2.1em;font-variant-numeric:tabular-nums}#prf .pmess i{position:relative;display:block;height:10px;background:#2a3336;border-radius:5px;overflow:hidden}#prf .pmess u{position:absolute;left:0;top:0;bottom:0;border-radius:5px}#prf .pmess s{position:absolute;top:0;bottom:0;width:3px;background:#f1ead9}
+
+#s-kurs{width:min(620px,94vw)}#kuf .gross_{font-size:1.25em;line-height:1.45;margin:14px 0}#kuf nav{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}#kuf .fragen{display:grid}#kuf .fragen button{text-align:left}#kuf .ri{background:#3f7d3a!important;color:#fff}#kuf .fa{background:#9c3324!important;color:#fff}
