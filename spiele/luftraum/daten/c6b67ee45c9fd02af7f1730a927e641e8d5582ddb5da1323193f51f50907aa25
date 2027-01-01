@@ -1,0 +1,18 @@
+// Schlecht gelaunte Piloten: was sie sagen, in drei Stufen. Kein Schimpfwort, aber deutlich
+// 1: genervt. 2: unverschämt und verweigert eine Anweisung. 3: blockiert die Frequenz
+export const ZANK={
+ 1:{hold:[['wir kreisen hier schon ewig, hat uns jemand vergessen?','we have been holding here forever, did somebody forget us?'],['noch eine Runde, und mir wird selbst schlecht','one more turn and I will get sick myself']],
+  warten:[['macht ihr da unten gerade Kaffeepause?','are you having a coffee break down there?'],['hört uns da unten überhaupt jemand?','is anybody awake down there?']],
+  sonst:[['das ist heute wirklich keine Meisterleistung','this is really not your best day, is it?'],['meine Oma könnte das schneller','my grandmother could do this faster']]},
+ 2:[['das ist lächerlich, wir machen das nicht mehr mit','this is ridiculous, we are not doing this any longer'],['ich fliege seit zwanzig Jahren, so einen schlechten Lotsen hatte ich noch nie','I have been flying for many years, I have never had such a bad controller'],['lernen Sie erst einmal Ihren Beruf','go and learn your job first']],
+ 3:[['ich will Ihren Namen, und zwar sofort, ich rede so lange, wie ich will','I want your name right now, and I will talk as long as I want'],['so einen Zirkus habe ich noch nie erlebt, das hören jetzt alle','this is a circus, and I want everybody on this frequency to hear it']],
+ nein:['nein, das machen wir nicht','negative, we are not doing that'],
+ gut:[['in Ordnung, Entschuldigung, es war ein langer Tag','okay, sorry about that, it has been a long day'],['schon gut, wir warten','fine, we will wait']],
+ frueh:['welche Nummer? Was haben wir denn getan?','what number? What did we do wrong?'],
+ bereit:['wir schreiben mit','go ahead with the number'],
+ falsch:['wiederholen Sie die Nummer','say again the number'],
+ andere:[['könnt ihr das am Boden klären? Hier arbeiten noch andere','can you sort that out on the ground? Other people are working here']]};
+// Telefonnummer der Flugsicherung am Platz. 555 01 ist für Geschichten reserviert, da geht niemand ans Telefon
+const PL=['falkenberg','leipzig','dresden','berlin','frankfurt','muenchen','paris','dubai','newyork','losangeles','london','tokio'];
+export const nummer=id=>'55501'+(23+Math.max(0,PL.indexOf(id))*7);
+export const nummerText=n=>n.slice(0,3)+' '+n.slice(3);

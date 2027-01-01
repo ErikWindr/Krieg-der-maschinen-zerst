@@ -65,8 +65,16 @@ export const ARTEN=[
 export const artVon=k=>ARTEN.find(a=>a.k===k);
 // Welche Arten ohne besondere Vorgabe vorkommen, je Arbeitsplatz
 export const UEBLICH={ground:['motor','rauch','medizin','vogel','hydraulik','fahrwerk','feuer','reifen','turbulenz','crew'],approach:['motor','rauch','medizin','vogel','hydraulik','fahrwerk','elektrik','reifen','rand','sprit','crew'],center:['druck','druck','motor','medizin','rauch','turbulenz','rand','crew','hagel','elektrik','hydraulik']};
+// So lange haben die Piloten erst einmal mit dem Flugzeug zu tun: fliegen, steuern, dann erst reden. In Sekunden, von bis
+export const RUHE={medizin:[15,40],motor:[60,110],feuer:[70,115],rauch:[50,90],druck:[80,130],vogel:[45,85],hydraulik:[75,130],fahrwerk:[60,110],reifen:[30,70],sprit:[0,12],elektrik:[60,110],crew:[35,70],turbulenz:[20,50],hagel:[40,80],bombe:[20,50],rand:[15,45],eis:[25,60]};
+// Hier zählt jede Minute: Dann landet man lieber zu schwer, als Treibstoff abzulassen
+export const EILT=['feuer','rauch','sprit','crew','medizin','turbulenz','elektrik','bombe'];
+// In diesen Lagen ist das Cockpit so voll, dass nicht alles in einen Spruch passt
+export const VOLL=['crew','feuer','rauch','elektrik','druck'];
+// Kurz nach dem Start ist ein Flugzeug schwerer, als es landen darf. Nur die großen können Treibstoff ablassen: dump ist Tonnen je Minute
+export function gewicht(f,A,rolle,immer){const m=f.t;if(!m.mlw||A.k==='sprit')return null;if(!(f.typ==='ab'||f.zurueckT||f.typ==='durch'&&m.dump&&(immer||Math.random()<.6)))return null;const min=3+(Math.random()*3|0),t=m.dump?Math.round(m.dump*min):2+(Math.random()*6|0);return{t,min,dump:!!m.dump&&rolle!=='ground'&&!EILT.includes(A.k),st:0}}
 // Ein neuer Fall: Wie viel Treibstoff er noch hat, hängt davon ab, was passiert ist
-export const fall=(art,rolle)=>({v:art.v[Math.random()*art.v.length|0],gefragt:{},weiter:{},knapp:art.knapp,sprit:art.knapp?10+2*(Math.random()*5|0):rolle==='center'?60+10*(Math.random()*16|0):30+5*(Math.random()*16|0)});
+export const fall=(art,rolle)=>({v:art.v[Math.random()*art.v.length|0],spaeter:[],dauer:(([a,b])=>(a+Math.random()*(b-a))*(rolle==='ground'?.5:1))(RUHE[art.k]),gefragt:{},weiter:{},knapp:art.knapp,sprit:art.knapp?10+2*(Math.random()*5|0):rolle==='center'?60+10*(Math.random()*16|0):30+5*(Math.random()*16|0)});
 // Was man wissen sollte, bevor man weitermeldet
 export const NOETIG=['lage','bord','sprit'],NAME={lage:'Was ist passiert',bord:'Menschen an Bord',sprit:'Treibstoff'};
 // Auswahl am Telefon: die richtige Angabe und drei, die nur so klingen. Beim Fall stammen die falschen möglichst aus derselben Art
