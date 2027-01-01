@@ -6,9 +6,11 @@ const H=3600;
 export const AP=['center','approach','ground','tower'],APN={center:'Center',approach:'Approach Control',ground:'Ground Control',tower:'Tower'};
 export const apVon=(r,o)=>r==='ground'&&o?.tower?'tower':r;
 // Ab wann man an einem Arbeitsplatz aufsteigt: Dienstzeit dort in Sekunden und Sterne dort
-export const STUFEN=[{id:'azubi',n:'Azubi',zeit:0,sterne:0},{id:'lotse',n:'Lotse',zeit:4*H,sterne:8},{id:'supervisor',n:'Supervisor',zeit:25*H,sterne:24}];
+export const STUFEN=[{id:'azubi',n:'Azubi',zeit:0,sterne:0},{id:'lotse',n:'Lotse',zeit:4*H,sterne:8},{id:'supervisor',n:'Supervisor',zeit:15*H,sterne:24}];
 export const sterneVon=(O,ap)=>Object.entries(O.sterne||{}).reduce((a,[k,v])=>{if(!ap)return a+v;const [r,i]=k.split('-'),o=KARRIERE[r]?.stufen[+i];return a+(o&&apVon(r,o)===ap?v:0)},0);
 export const zeitVon=(O,ap)=>O.ap?.[ap]||0;
+// Bis 2.1 zählte die Uhr am Funk, nicht die Spielzeit: Im Zeitraffer ging Dienstzeit verloren. Jede geschaffte Schicht wird einmal mindestens mit ihrer vollen Länge angerechnet
+export function nachtragen(O,dauer){const s={};for(const [k,v] of Object.entries(O.sterne||{})){const [r,i]=k.split('-'),o=KARRIERE[r]?.stufen[+i];if(!o||!v)continue;const a=apVon(r,o);s[a]=(s[a]||0)+dauer(r,o)}O.ap=O.ap||{};for(const a in s)O.ap[a]=Math.max(O.ap[a]||0,s[a])}
 // Stelle an einem Arbeitsplatz. Ohne Angabe die höchste, die man irgendwo hat
 export const stelle=(O,ap)=>ap?STUFEN[Math.max(O.apMin?.[ap]||0,STUFEN.findLastIndex(s=>zeitVon(O,ap)>=s.zeit&&sterneVon(O,ap)>=s.sterne))]:AP.map(a=>stelle(O,a)).reduce((a,b)=>STUFEN.indexOf(b)>STUFEN.indexOf(a)?b:a);
 export const naechsteStelle=(O,ap)=>STUFEN[STUFEN.indexOf(stelle(O,ap))+1]||null;
