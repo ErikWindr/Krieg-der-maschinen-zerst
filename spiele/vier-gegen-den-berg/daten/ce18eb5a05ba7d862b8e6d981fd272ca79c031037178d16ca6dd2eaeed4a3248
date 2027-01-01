@@ -1,0 +1,30 @@
+// Hilfsmittel der vier Plätze: Altölwagen, Auffangwanne, Getriebeheber, Motorkran. Nichts kommt von selbst, geschoben wird von Hand
+import {THREE,V3,scene,stoff} from './kern.js';import {klang} from './ton.js';
+export const NAME={wanne:'Altölwagen',kuehl:'Auffangwanne',getriebeheber:'Getriebeheber',kran:'Motorkran'};
+const WOHIN={wanne:'unter die Ablassschraube',kuehl:'unter den Kühler',getriebeheber:'unter das Getriebe',kran:'vor das Fahrzeug'};
+const ARTEN=Object.keys(NAME),PK={wanne:[-4.5,-.7,0],kuehl:[-4.45,-1.35,0],getriebeheber:[-4.5,.2,0],kran:[-4.1,1.75,Math.PI]};
+let C=null;const G=[];export let hand=null;let zi=null,pa=null,gez=0;const soll=[null,null,null,null];
+function tub(){const g=new THREE.Group(),m=stoff(new THREE.MeshStandardMaterial({color:'#1f5fae',roughness:.5}),()=>{},{key:'fl'}),d=stoff(new THREE.MeshStandardMaterial({color:'#15171a',roughness:.6}),()=>{},{key:'fl'}),q=(w,h,t,x,y,z,a=m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,t),a);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;g.add(o)};q(.62,.025,.46,0,.10,0);for(const s of[-1,1]){q(.62,.16,.02,0,.17,s*.23);q(.02,.16,.46,s*.31,.17,0);q(.03,.60,.03,-.33,.44,s*.18,d);for(const t of[-1,1]){const r=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,.03,18),d);r.rotation.x=Math.PI/2;r.position.set(s*.26,.045,t*.19);g.add(r)}}q(.03,.03,.39,-.33,.74,0,d);return g}
+/* c: kraene, heber, oele, ort(Z,x,z)->Welt, r: Drehung der Halle, y: Boden */
+export function bauen(c){C=c;for(let Z=0;Z<4;Z++){const k=tub();c.g.add(k);const o={wanne:{m:c.oele[Z]},kuehl:{m:k},getriebeheber:{m:c.heber[Z]},kran:{m:c.kraene[Z]}};for(const a of ARTEN){const q=o[a];q.art=a;q.Z=Z;q.hoch=0;heim(q)}G.push(o)}
+  const ring=f=>{const g=new THREE.RingGeometry(.40,.50,48);g.rotateX(-Math.PI/2);const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:f,transparent:true,opacity:.85,depthWrite:false,toneMapped:false,side:THREE.DoubleSide}));m.visible=false;m.renderOrder=5;scene.add(m);return m};zi=ring('#4be07a');pa=ring('#4f9dff')}
+const platz=q=>{const [x,z,r]=PK[q.art],[X,Y]=C.ort(q.Z,x,z);return[X,Y,C.r+r]};
+function heim(q){const [x,z,r]=platz(q);q.m.position.set(x,C.y,z);q.m.rotation.y=r;q.heim=true}
+export const alle=()=>G;const ab=(q,x,z)=>Math.hypot(q.m.position.x-x,q.m.position.z-z);
+export const steht=(Z,art,p)=>{const q=G[Z]?.[art];return!!q&&hand!==q&&!q.heim&&ab(q,p[0],p[1])<.45};
+export function brauche(Z,art,p){soll[Z]={art,p,t:performance.now()};return steht(Z,art,p)}
+export const text=art=>'Benötigt: '+NAME[art]+'. Hol '+(art==='kuehl'?'sie':'ihn')+' vom Abstellplatz und schieb '+(art==='kuehl'?'sie':'ihn')+' '+WOHIN[art]+' auf die grüne Markierung';
+// Was steht noch am Platz herum?
+export const offen=Z=>ARTEN.filter(a=>G[Z]&&(!G[Z][a].heim||hand===G[Z][a]));
+export const imWeg=Z=>offen(Z).filter(a=>{const q=G[Z][a],[x,z]=C.ort(Z,1.4,0);return hand===q||ab(q,x,z)<(a==='kran'?2.9:2.6)});
+export const oben=(Z,art)=>{const q=G[Z]?.[art];if(!q)return 0;if(!q.h){const b=new THREE.Box3().setFromObject(q.m);q.h=art==='kuehl'?.13:Math.min(1.25,b.max.y-q.m.position.y)}return q.m.position.y+q.h*(art==='wanne'?.97:1)};
+export function greifen(q){if(hand)return;hand=q;q.heim=false;klang('metall',q.m.position.toArray(),.5);C.melde?.(NAME[q.art]+': Lauf damit zum Ziel, '+C.taste()+' stellt ab')}
+export function loslassen(){const q=hand;if(!q)return;hand=null;const s=soll[q.Z],p=platz(q);if(s&&s.art===q.art&&performance.now()-s.t<60000&&ab(q,s.p[0],s.p[1])<1.0){q.m.position.x=s.p[0];q.m.position.z=s.p[1];q.m.rotation.y=s.p[2];C.melde?.(NAME[q.art]+' steht richtig','g')}else if(ab(q,p[0],p[1])<1.1){heim(q);C.melde?.(NAME[q.art]+' aufgeräumt','g')}else C.melde?.(NAME[q.art]+' abgestellt');klang('metall',q.m.position.toArray(),.7);senden(q)}
+const senden=q=>C.senden?.(['ge',q.Z,q.art,+q.m.position.x.toFixed(2),+q.m.position.z.toFixed(2),+q.m.rotation.y.toFixed(2),q.heim?1:0]);
+export const stand=()=>G.flatMap(o=>ARTEN.map(a=>o[a]).filter(q=>!q.heim).map(q=>['ge',q.Z,q.art,+q.m.position.x.toFixed(2),+q.m.position.z.toFixed(2),+q.m.rotation.y.toFixed(2),0]));
+export function empfangen(d){const q=G[d[1]]?.[d[2]];if(!q||q===hand||![d[3],d[4],d[5]].every(Number.isFinite))return;if(d[6])heim(q);else{q.heim=false;q.m.position.x=d[3];q.m.position.z=d[4];q.m.rotation.y=d[5]}}
+export function greifbar(P){let b=null,w=1.7;for(const o of G)for(const a of ARTEN){const q=o[a],d=ab(q,P.x,P.z);if(d<w){w=d;b=q}}return b}
+export function takt(dt,P,yaw,Z,hub){if(!C)return;if(hand){const q=hand,l=q.art==='kran'?1.55:1.0,x=P.x+Math.sin(yaw)*l,z=P.z+Math.cos(yaw)*l,k=Math.min(1,dt*9);q.m.position.x+=(x-q.m.position.x)*k;q.m.position.z+=(z-q.m.position.z)*k;const r=yaw+(q.art==='kran'?Math.PI/2:-Math.PI/2);let dr=(r-q.m.rotation.y)%(Math.PI*2);if(dr>Math.PI)dr-=Math.PI*2;if(dr<-Math.PI)dr+=Math.PI*2;q.m.rotation.y+=dr*Math.min(1,dt*6);if((gez-=dt)<0){gez=.18;senden(q)}}
+  for(let i=0;i<4;i++){const q=G[i].getriebeheber,s=soll[i],u=s&&s.art==='getriebeheber'&&steht(i,'getriebeheber',s.p)&&i===Z;const y=C.y+(u?Math.max(-.25,hub-.75):0);q.m.position.y+=(y-q.m.position.y)*Math.min(1,dt*2)}
+  const s=soll[hand?hand.Z:Z],fr=s&&performance.now()-s.t<(hand?60000:400),pu=.75+.25*Math.sin(performance.now()/180);zi.visible=!!fr&&!steht(hand?hand.Z:Z,s.art,s.p);if(zi.visible){zi.position.set(s.p[0],C.y+.02,s.p[1]);zi.scale.setScalar((s.art==='kran'?1.7:1)*pu)}const h=hand||(fr&&zi.visible?G[Z][s.art]:null);/* Blau: hier steht das Gerät, oder hierhin gehört es zurück */pa.visible=!!h;if(h){if(hand){const p=platz(h);pa.position.set(p[0],C.y+.02,p[1])}else pa.position.set(h.m.position.x,C.y+.02,h.m.position.z);pa.scale.setScalar(pu)}}
+export const sollP=Z=>soll[Z]?.p;export function nachHause(q){if(hand===q){const p=platz(q);q.m.position.x=p[0];q.m.position.z=p[1];for(const s of soll)if(s)s.t=-1e9;loslassen()}}

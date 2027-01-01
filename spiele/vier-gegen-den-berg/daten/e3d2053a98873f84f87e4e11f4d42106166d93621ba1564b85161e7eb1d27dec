@@ -37,10 +37,11 @@ const FAELLE=[
  {n:'Licht leuchtet in die Bäume',ab:2,t:['niveau_v','niveaustange_v','niveau_h'],w:'Nachts blende ich alle und sehe selbst nur Baumkronen.'},
  {n:'Belagwarnung',ab:1,t:['belag_vl','belag_vr','verschleiss_vl'],w:'Eine orange Lampe mit gestrichelten Klammern. Im Handbuch habe ich aufgegeben.'},
  {n:'Vergaser überholen',ab:3,t:['vergaser','duesen','zuendkabel','zuendverteiler'],nur:s=>MOTOR[s.motor].vergaser,w:'Er patscht aus dem Vergaser und stinkt nach Benzin.'},
- {n:'Allrad rattert',ab:4,t:['welle_vl','gelenk_vl','kardan_v','diffoel_h'],nur:s=>s.fid==='tourer',w:'Beim Einparken rattert und zuckt es vorn.'},
- {n:'Heck hängt durch',ab:3,t:['luftfeder_hl','luftfeder_hr','puffer_hl'],nur:s=>s.fid==='tourer',w:'Über Nacht sinkt er hinten bis auf die Reifen.'},
+ {n:'Allrad rattert',ab:4,t:['welle_vl','gelenk_vl','kardan_v','diffoel_h'],nur:s=>s.fid==='tourer'||s.fid==='konsul',w:'Beim Einparken rattert und zuckt es vorn.'},
+ {n:'Heck hängt durch',ab:3,t:['luftfeder_hl','luftfeder_hr','puffer_hl'],nur:s=>s.fid==='tourer'||s.fid==='konsul',w:'Über Nacht sinkt er hinten bis auf die Reifen.'},
  {n:'Ladeluft entweicht',ab:4,t:['ladeluftrohr_f','ladeluftkuehler_f','popoff'],nur:s=>s.fid==='tourer',w:'Beim Beschleunigen zischt es, und er kommt nicht vom Fleck.'},
- {n:'Kaltstart rasselt',ab:4,t:['schaltsaugrohr','sekundaerluft','spannrolle'],nur:s=>s.fid==='solara',w:'Morgens klappert der schöne Sechszylinder wie ein Traktor.'},
+ {n:'Kaltstart rasselt',ab:4,t:['schaltsaugrohr','sekundaerluft','spannrolle'],nur:s=>s.fid==='solara'||s.fid==='konsul',w:'Morgens klappert der schöne Sechszylinder wie ein Traktor.'},
+ {n:'Leuchtband dunkel',ab:2,t:['lichtband'],nur:s=>s.fid==='konsul',w:'Das rote Band am Heck war der Grund für den Kauf. Jetzt ist es aus.'},
  {n:'Kotflügel verbeult',ab:1,t:['kotfluegel_r'],w:'Der Poller stand gestern noch nicht da. Bitte wieder glatt und in Wagenfarbe.'},
  {n:'Tür eingedrückt',ab:2,t:['tuer_vl','spiegel_l'],w:'Auf dem Parkplatz hat mir jemand die Tür hineingefahren, einen Zettel gab es nicht.'},
  {n:'Heckschaden',ab:3,t:['stoss_h','heckklappe','ruecklicht_r'],w:'Mein Hintermann war am Telefon. Die Klappe schließt auch nicht mehr richtig.'},
@@ -81,7 +82,7 @@ const FAELLE=[
 export const abStufe=p=>p<90?1:p<220?2:p<450?3:p<800?5:p<1500?7:p<2600?9:p<5000?12:15;
 const geht=(c,st)=>a=>c.um(a)&&abStufe(a.pr)<=st;
 const alle=(L,i)=>L.karte.has(i)?(L.karte.get(i).fest?[]:[i]):['_l','_r'].map(q=>i+q).filter(q=>L.karte.has(q));
-const STUFE={spaeher:1,winde:1,bruecke:2,schwimmer:3,kolibri:1,senator:2,falke:4,komet:6,solara:1,donner:3,tourer:2};
+const STUFE={spaeher:1,winde:1,bruecke:2,schwimmer:3,kolibri:1,senator:2,falke:4,komet:6,solara:1,donner:3,tourer:2,konsul:3};
 // Vier Anfragen, die gleich bleiben, bis ein Auftrag fertig oder abgelehnt ist
 // Mit Stufe und Erfahrung kommen mehr Arbeiten in einen Auftrag: erst eine, später bis zu sechs, bunt gemischt
 export const umfang=(stufe,fertig=0)=>Math.min(5,Math.floor((stufe-1)/4)+Math.floor(fertig/25));
