@@ -1,9 +1,9 @@
 // Fester Ablauf für jede Reparatur: erst alles ausbauen, was im Weg ist, dann neue Teile hinein, dann rückwärts zusammenbauen.
 // Es ist immer genau ein Schritt dran. So bleibt kein Teil halb gelöst zurück und nichts versperrt sich gegenseitig
-import {teileListe,weg,zurueck,frei,fehlt,ausbauen,einbauen,mindest} from './teile.js';import * as Dg from './diagnose.js';
+import * as Fl from './fluessig.js';import {D} from './modelle.js';import {teileListe,weg,zurueck,frei,fehlt,ausbauen,einbauen,mindest} from './teile.js';import * as Dg from './diagnose.js';
 export const GRENZE=.45,NEU=.7;
 // Welche Teile sollen getauscht werden? Kundenauftrag: was der Kunde bemängelt. Eigener Wagen: alles, was defekt ist, dazu selbst gewählte Teile
-export function ziele(s,L=teileListe(s)){const a=s.auftrag,o=[],w=new Set(s.zl||[]);for(const t of L){if(t.fest||s.weg[t.id]===1)continue;const i=t.id,z=s.z[i]??1;if(w.has(i)||(a?a.t.includes(i)&&z<NEU&&!Dg.verdeckt(s,i):z<GRENZE&&!t.fluessig||t.fluessig&&z<.25&&!a))o.push(i)}return o}
+export function ziele(s,L=teileListe(s)){const a=s.auftrag,o=[],w=new Set(s.zl||[]);for(const t of L){if(t.fest||s.weg[t.id]===1)continue;const i=t.id,z=s.z[i]??1;if(w.has(i)||a&&!t.fluessig&&s.unf?.[i]&&z<.3||(a?a.t.includes(i)&&z<NEU&&!Dg.verdeckt(s,i):z<GRENZE&&!t.fluessig||t.fluessig&&z<.25&&!a))o.push(i)}return o}
 // Wie gut muss ein Teil mindestens sein, damit es wieder hineindarf? Das alte defekte kommt nicht zurück
 export{mindest};
 export const passende=(s,L,id)=>s.lager.filter(q=>q.id===id&&!q.an&&(!q.satz||q.satz===L.karte.get(id)?.satz)&&(q.sitzt||q.nimm||q.z>=mindest(s,id))).sort((a,b)=>(b.sitzt||0)-(a.sitzt||0)||(b.nimm||0)-(a.nimm||0)||b.z-a.z);
@@ -12,10 +12,22 @@ export const vorrat=(s,L,id)=>s.lager.filter(q=>q.id===id&&!q.an&&(!q.satz||q.sa
 const kopie=s=>({...s,weg:{...s.weg},lager:s.lager.map(q=>({...q})),lose:{},z:{...s.z},eig:[...(s.eig||[])]});
 // Defektes hängt nicht länger am größeren Teil: Es bekommt einen eigenen Schritt, bevor das größere wieder hineinkommt
 const trennen=s=>{for(const q of s.lager)if(q.an&&q.z<mindest(s,q.id))delete q.an};
+/* Wenig Fahrten mit der Bühne: erst alles, was gerade von derselben Seite geht. Aufgefüllt wird zum Schluss, unten zuerst, dann oben */
+function buendeln(s,L,l){const pk=D.fz[s.fid].pkw,o=[],K=L.karte;let cur='oben';
+  /* Je Teil: Flüssigkeit, Seite und wie viele Teile noch davor fehlen. So genügt ein Durchgang statt immer neuer Suche */
+  const rest=l.map(id=>{const t=K.get(id),f=!!t.fluessig;return{id,t,f,mit:t.gr&&t.gr!==id,x:f?(Fl.obenFl(id)?'oben':'unten'):Fl.seite(s,t,pk)}}),se=q=>q.mit&&s.weg[q.t.gr]==='mit'?null:q.x,geht=q=>q.ok&&!!s.weg[q.id];const da=new Map(rest.map(q=>[q.id,q]));for(const q of rest)q.ok=!fehlt(s,L,q.id).length;
+  /* Nach jedem Einbau nur die Teile neu prüfen, die darauf gewartet haben */const neu=()=>{const w=new Set();for(const q of rest)if(!q.drin&&!s.weg[q.id]){q.drin=1;for(const i of K.get(q.id).ueber)w.add(i);if(q.t.gr)w.add(q.t.gr);if(q.t.gr===q.id)for(const x of rest)if(x.t.gr===q.id)w.add(x.id)}for(const i of w){const q=da.get(i);if(q&&!q.drin)q.ok=!fehlt(s,L,i).length}};
+  const haube=rest.filter(q=>q.id==='haube'),fl=rest.filter(q=>q.f);let te=rest.filter(q=>!q.f&&q.id!=='haube');const rein=(A,i)=>{const q=A.splice(i,1)[0];if(einbauen(s,L,q.id)){o.push(q.id);neu()}};
+  while(te.length){let i=-1;for(const c of[cur,cur==='oben'?'unten':'oben']){i=te.findIndex(q=>{const x=se(q);return(x===c||!x)&&geht(q)});if(i>=0){if(se(te[i]))cur=c;break}}
+    if(i<0){const j=fl.findIndex(geht);if(j<0)break;rein(fl,j)}else rein(te,i);if(o.length%8===0)te=te.filter(q=>s.weg[q.id]);
+    if(cur==='unten'&&fl.length&&!te.some(q=>s.weg[q.id]&&(q.id==='polklemmen'||se(q)==='oben')))for(let j;(j=fl.findIndex(q=>q.x==='unten'&&geht(q)))>=0;)rein(fl,j)}
+  for(const u of['unten','oben'])for(let j;(j=fl.findIndex(q=>q.x===u&&geht(q)))>=0;)rein(fl,j);
+  for(const q of[...te,...fl,...haube])if(s.weg[q.id])o.push(q.id);return o}
 export function plan(s,{zusammen}={}){trennen(s);const L=teileListe(s),Z=zusammen?[]:ziele(s,L),aus=[],s2=kopie(s);
   /* Angefangenes zuerst */const halb=Object.keys(s.sitzt||{}).filter(i=>s.weg[i]);
   if(Z.length&&!halb.length){const rest=new Set(Z);while(rest.size){let be=null;for(const i of rest){if(s2.weg[i]===1){rest.delete(i);continue}const w=weg(s2,L,i);if(!be||w.length<be.w.length)be={i,w}}if(!be)break;const n=aus.length;for(const id of be.w)if(s2.weg[id]!==1&&!frei(s2,L,id).length&&ausbauen(s2,L,id))aus.push(id);/* Motor und Getriebe kommen als Ganzes heraus. Ist das Gehäuse selbst hin, geht es auf dem Bock weiter */if(s2.weg[be.i]===1||!(s2.weg[be.i]&&(s.z[be.i]??1)<GRENZE)||aus.length===n)rest.delete(be.i)}}
-  trennen(s2);const ein=[];for(let r=0;r<6&&Object.keys(s2.weg).length;r++){let n=0;for(const id of zurueck(s2,L))if(einbauen(s2,L,id)){ein.push(id);n++}if(!n)break}
+  trennen(s2);const s3=kopie(s2);let ein=[];for(let r=0;r<6&&Object.keys(s2.weg).length;r++){let n=0;for(const id of zurueck(s2,L))if(einbauen(s2,L,id)){ein.push(id);n++}if(!n)break}
+  if(ein.length>2)ein=buendeln(s3,L,ein);
   const da=id=>s.weg[id]!==1||passende(s,L,id).length>0,phase=aus.length?'aus':!ein.length?'fertig':zusammen||halb.length?'ein':'frei';let jetzt=null,warten=null;
   if(phase==='aus'){const o=aus.find(i=>s.lose?.[i]>0&&!frei(s,L,i).length);jetzt=o||aus[0]}
   else if(phase==='ein'){jetzt=halb.find(i=>!fehlt(s,L,i).length)||ein.find(i=>!fehlt(s,L,i).length&&da(i))||null;if(!jetzt){warten=ein.find(i=>!fehlt(s,L,i).length)||ein[0];jetzt=warten}}

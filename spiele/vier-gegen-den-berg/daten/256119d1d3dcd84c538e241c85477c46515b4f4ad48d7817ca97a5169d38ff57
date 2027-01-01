@@ -25,7 +25,8 @@ export function gebiet(s,id){const t=teileListe(s).karte.get(id);if(!t)return'';
 export function bereich(s,id){const L=teileListe(s),t=L.karte.get(id),o=new Set();if(!t)return o;const i=INNER.find(q=>q[0].test(id)),c=mitte(t);for(const q of L){if(q.fest)continue;if(i){if(i[0].test(q.id))o.add(q.id);continue}const d=mitte(q);if(Math.hypot(d[0]-c[0],d[1]-c[1],d[2]-c[2])<.62&&!BLECH.test(q.id)&&q.g!=='Innenraum')o.add(q.id)}o.add(id);return o}
 // ---------- Aufträge mit unklarer Ursache ----------
 export const ursachen=a=>[...a.t.filter(i=>!a.bek?.includes(i)),...(a.los||[])];
-export const gefunden=(s,id)=>!!(s.bef?.[id]||s.weg[id]===1);
+/* Ausgebaut allein reicht nicht: Das Teil muss angesehen oder gemessen sein. Dichtungen kommen immer neu */export const GUMMI=/dichtung|simmerring|dichtring|froststopfen/;
+export const gefunden=(s,id)=>!!(s.bef?.[id]||s.weg[id]===1&&(GUMMI.test(id)||!s.lager.some(q=>q.id===id&&(q.alt||q.eig)&&!q.gp)));
 export const offen=s=>{const a=s.auftrag;return a?.diag?ursachen(a).filter(i=>!gefunden(s,i)&&((s.z[i]??1)<.7||s.lose?.[i])):[]};
 export const verdeckt=(s,id)=>!!s.auftrag?.diag&&!s.auftrag.bek?.includes(id)&&!gefunden(s,id);
 export const hinweis=s=>{const o=offen(s);return o.length?gebiet(s,o[0]):''};
