@@ -1,9 +1,12 @@
 // Telefon zwischen den Arbeitsplätzen: Gespräche mit Tower, Approach, Center und Feuerwache
 import {rufText,rufSprich} from './funk.js';
-export const STELLE={tower:{n:'Tower',wer:'Malik'},approach:{n:'Approach Control',wer:'Svenja'},center:{n:'Center',wer:'Pavel'},feuer:{n:'Feuerwache',wer:'Wache 7001'}};
-export const MELDET={tower:'Tower, go ahead.',approach:'Approach, go ahead.',center:'Center, go ahead.',feuer:'Fire station, go ahead.'};
-const DANK={tower:['We keep the runway clear for him. Thank you.','Wir halten die Bahn für ihn frei. Danke.'],approach:['We will give him priority. Thank you.','Er bekommt bei uns Vorrang. Danke.'],center:['We keep the traffic away from him.','Wir halten den Verkehr von ihm fern.'],feuer:['Fire crews are rolling.','Die Löschzüge fahren los.']};
-export const verstanden=(an,f,A)=>({t:`Understood, ${rufText(f)}, ${A.en}. ${DANK[an][0]}`,s:`Understood, ${rufSprich(f,'en')}, ${A.en}. ${DANK[an][0]}`,de:`Verstanden, ${rufText(f)}, ${A.de}. ${DANK[an][1]}`});
+export const STELLE={tower:{n:'Tower',wer:'Malik'},approach:{n:'Approach Control',wer:'Svenja'},center:{n:'Center',wer:'Pavel'},feuer:{n:'Feuerwache',wer:'Wache 7001'},rettung:{n:'Rettungsdienst',wer:'Rettungsleitstelle'},polizei:{n:'Polizei',wer:'Flughafenpolizei'},nachbar:{n:'Nachbarsektor',wer:'Center, nächster Sektor'}};
+export const MELDET={tower:'Tower, go ahead.',approach:'Approach, go ahead.',center:'Center, go ahead.',feuer:'Fire station, go ahead.',rettung:'Ambulance service, go ahead.',polizei:'Airport police, go ahead.',nachbar:'Center, go ahead.'};
+const DANK={tower:['We keep the runway clear for him. Thank you.','Wir halten die Bahn für ihn frei. Danke.'],approach:['We will give him priority. Thank you.','Er bekommt bei uns Vorrang. Danke.'],center:['We keep the traffic away from him.','Wir halten den Verkehr von ihm fern.'],feuer:['Fire crews are rolling.','Die Löschzüge fahren los.'],rettung:['Ambulances are on the way.','Die Rettungswagen sind unterwegs.'],polizei:['We are on our way.','Wir sind unterwegs.'],nachbar:['We are ready for him. Thank you.','Wir sind auf ihn vorbereitet. Danke.']};
+const zahl=x=>(String(x||'').match(/\d+/)||[])[0];
+// Die Stelle wiederholt, was man ihr gesagt hat. Fehlt etwas, sagt sie es
+export const verstanden=(an,f,A,w={})=>{const b=zahl(w.bord?.[0]),s=zahl(w.sprit?.[0]),x=[A.en,b&&`${b} people on board`,s&&`fuel for ${s} minutes`].filter(Boolean).join(', '),y=[w.lage?.[0]||A.de,b&&b+' Menschen an Bord',s&&`Treibstoff für ${s} Minuten`].filter(Boolean).join(', '),off=!w.lage||!b||!s,Z=off?[' Please find out the rest.',' Frag bitte noch nach dem Rest.']:['',''];return{t:`Understood, ${rufText(f)}, ${x}. ${DANK[an][0]}${Z[0]}`,s:`Understood, ${rufSprich(f,'en')}, ${x}. ${DANK[an][0]}${Z[0]}`,de:`Verstanden, ${rufText(f)}, ${y}. ${DANK[an][1]}${Z[1]}`}};
+export const SCHON={t:'Thank you, we already know about that.',de:'Danke, das wissen wir schon.'};
 export const WIE={t:'Sorry, who? Say again, please.',de:'Wer bitte? Sagen Sie das noch einmal.'};
 export const NICHTS={t:'Okay, thanks, but we have no traffic with that.',de:'Danke, aber damit haben wir gerade nichts zu tun.'};
 // Die Nachbarstelle ruft selbst an
@@ -13,4 +16,4 @@ export const ANRUF=[{von:'approach',nur:'ground',t:'Hello, Approach here. We hav
  {von:'tower',nur:'approach',t:'Hello, Tower here. We have birds near the runway.',de:'Hallo, hier der Tower. Neben der Bahn sitzt ein Vogelschwarm.',ja:'Danke, ich warne die Anflüge',nein:'Die fliegen schon von selbst weg',falsch:1},
  {von:'approach',nur:'center',t:'Hello, Approach here. We have to stop all approaches for a few minutes.',de:'Hallo, hier Approach. Wir müssen alle Anflüge für ein paar Minuten anhalten.',ja:'Gut, ich halte sie bei mir oben',nein:'Zu spät, die sind schon unterwegs',falsch:1},
  {von:'tower',nur:'center',t:'Hello, Tower here. A helicopter with a patient will cross your sector soon.',de:'Hallo, hier der Tower. Gleich fliegt ein Hubschrauber mit einem Patienten durch deinen Sektor.',ja:'Danke, ich halte ihm den Weg frei',nein:'Der soll bitte außen herum',falsch:1}];
-export const ALLE_TEXTE=()=>[...Object.values(MELDET),WIE.t,NICHTS.t,...Object.values(DANK).map(d=>d[0]),'Understood, ','Thank you, good bye.',...ANRUF.map(a=>a.t)];
+export const ALLE_TEXTE=()=>[...Object.values(MELDET),WIE.t,NICHTS.t,SCHON.t,'Please find out the rest.',...Object.values(DANK).map(d=>d[0]),'Understood, ','Thank you, good bye.',...ANRUF.map(a=>a.t)];

@@ -17,8 +17,8 @@ export const WAREN=[
  {id:'headset',g:'mittel',n:'Headset mit Rauschfilter',t:'Die Piloten klingen klarer, das Rauschen wird deutlich leiser.',p:1500},
  {id:'weitblick',g:'mittel',n:'Radar mit weiter Vorausschau',t:'Die Konfliktwarnung blickt anderthalbmal so weit voraus.',p:2600}];
 // Flughäfen: gelten für Center, Approach und Ground. Der Tower kommt extra dazu
-export const PREIS={dresden:800,leipzig:1100,berlin:1600,muenchen:2200,frankfurt:2800,paris:3000,london:3200,losangeles:3400,dubai:3800,tokio:4000,newyork:4600};
-export const towerPreis=id=>id==='falkenberg'?400:Math.round(PREIS[id]*.6/50)*50;
+export const PREIS={dresden:4500,leipzig:6500,berlin:9500,muenchen:13500,frankfurt:18500,paris:22000,london:25000,losangeles:28000,dubai:32000,tokio:36000,newyork:45000};
+export const towerPreis=id=>id==='falkenberg'?1500:Math.round(PREIS[id]*.6/50)*50;
 // So lange muss man an einem Flughafen als Ground gearbeitet haben, bevor man dort den Tower bekommen kann
 export const TOWER_AB=id=>id==='falkenberg'?3600:2700;
 export const hat=(O,id)=>!!O.besitz?.[id];
@@ -31,7 +31,7 @@ export function kaufen(O,id){const k=kaufbar(O,id);if(k.da||!k.geht)return false
 const SATZ={azubi:9,lotse:16,supervisor:26};
 export function lohn(O,s,ap,o={}){const e=s.ende;if(!e||e.art==='kollision')return{summe:0,l:[['Nach einer Kollision gibt es keinen Lohn',0]]};const st=stelle(O,ap).id,min=Math.max(1,Math.round(s.t/60)),l=[];if(s.fertig<1)return{summe:0,l:[['Noch kein Flug versorgt',0]]};
   const g=Math.round(min*SATZ[st]*(o.frei?.5:1));l.push([`${min} Minuten als ${stelle(O,ap).n}`,g]);if(e.art==='fertig'&&!o.frei){if(e.sterne)l.push(['Zulage für gute Arbeit',Math.round(g*.25*e.sterne)]);if(o.meister)l.push(['Zuschlag Meisterklasse',Math.round(g*.6)]);if(o.neu>0)l.push([o.neu===1?'Ein neuer Stern':o.neu+' neue Sterne',o.neu*40])}
-  const n=s.log.filter(x=>/an den Anflug|weicht nach|fliegt nach/.test(x.t)).length;if(n)l.push(['Notfall gut geführt',40*n]);return{summe:l.reduce((a,b)=>a+b[1],0),l}}
+  const n=s.log.filter(x=>/Vollständig weitergemeldet|weicht nach/.test(x.t)).length;if(n)l.push(['Notfall gut geführt',40*n]);return{summe:l.reduce((a,b)=>a+b[1],0),l}}
 // Alte Spielstände: Wer schon an einem Flughafen gearbeitet hat, behält ihn, dazu gibt es Startgeld für die bisherige Arbeit
 export function uebernehmen(O){if(O.besitz)return;O.besitz={};O.boden={};O.geld=0;let n=0;for(const k in O.sterne||{}){const [r,i]=k.split('-'),o=KARRIERE[r]?.stufen[+i];if(!o)continue;n+=O.sterne[k];const pl=o.platz||'falkenberg';if(o.platz)O.besitz['p-'+pl]=1;if(r==='ground'){if(o.tower)O.besitz['t-'+pl]=1;O.boden[pl]=(O.boden[pl]||0)+900}}
   for(const k in O.rekord||{}){const p=PLAETZE.find(p=>k.startsWith(p[0]+'-'));if(p&&p[0]!=='falkenberg')O.besitz['p-'+p[0]]=1;if(/ground$/.test(k))O.besitz['t-'+(p?.[0]||'falkenberg')]=1}O.geld=Math.min(6000,n*40+Math.round((O.dienst||0)/3600*150))}

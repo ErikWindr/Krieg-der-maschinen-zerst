@@ -1,0 +1,76 @@
+// Notlagen: was passiert ist, was die Piloten dazu sagen und wer davon wissen muss. Die Einzelheiten nennt nur der Pilot, sie stehen auf keinem Schirm
+// k: Kennung, de/en: so heißt es im Funk, pan: Pan-Pan statt Mayday, weit: so weit kommt er höchstens (NM), len: Mindestbahn in Metern, klinik: braucht ein Krankenhaus
+// zu: diese Stellen müssen es am Ende wissen, v: mögliche Fälle [kurz fürs Telefon, Deutsch im Funk, Englisch im Funk], hilfe: was er am Boden braucht, beschaeftigt: so viele Sekunden hat er keine Zeit für Fragen
+const A=(k,de,en,o)=>({k,de,en,weit:120,len:1900,zu:['feuer','rettung'],beschaeftigt:0,...o});
+export const ARTEN=[
+ A('medizin','medizinischer Notfall an Bord','medical emergency on board',{pan:1,weit:115,klinik:1,zu:['rettung','feuer'],hilfe:['wir brauchen einen Rettungswagen und einen Notarzt am Stand','we need an ambulance and a doctor at the stand'],v:[
+  ['Verdacht auf Herzinfarkt, Mann, 58, bei Bewusstsein','ein Mann, achtundfünfzig Jahre, starke Brustschmerzen, er ist bei Bewusstsein','we have a male passenger, five eight years old, with severe chest pain, he is conscious'],
+  ['Reanimation läuft, Mann, 71, nicht ansprechbar','ein Mann, einundsiebzig Jahre, er atmet nicht, die Crew führt Wiederbelebung durch','we have a male passenger, seven one years old, he is not breathing, the crew is doing CPR'],
+  ['Verdacht auf Schlaganfall, Frau, 66','eine Frau, sechsundsechzig Jahre, sie kann nicht mehr sprechen, ein Arzt an Bord vermutet einen Schlaganfall','we have a female passenger, six six years old, she can not speak, a doctor on board suspects a stroke'],
+  ['Schwere allergische Reaktion, Frau, 34','eine Frau, vierunddreißig Jahre, schwere allergische Reaktion, sie bekommt kaum Luft','we have a female passenger, three four years old, severe allergic reaction, she has trouble breathing'],
+  ['Geburt an Bord, Frau, 29, Wehen alle vier Minuten','eine Frau, neunundzwanzig Jahre, sie bekommt gerade ihr Kind, die Wehen kommen alle vier Minuten','we have a female passenger, two nine years old, she is in labour, the baby is on the way'],
+  ['Krampfanfall, Kind, 6 Jahre','ein Kind, sechs Jahre, mit einem Krampfanfall und hohem Fieber','we have a child, six years old, with a seizure and a high fever']]}),
+ A('motor','Triebwerksausfall','engine failure',{weit:130,len:2300,hilfe:['bitte Feuerwehr an der Bahn, und lassen Sie die Bremsen prüfen','request fire services at the runway and a brake check after landing'],v:[
+  ['Linkes Triebwerk ausgefallen und abgestellt','das linke Triebwerk ist ausgefallen, wir haben es abgestellt','we lost the left engine, it is shut down and secured'],
+  ['Rechtes Triebwerk ausgefallen und abgestellt','das rechte Triebwerk ist ausgefallen, wir haben es abgestellt','we lost the right engine, it is shut down and secured'],
+  ['Starke Vibrationen am rechten Triebwerk, läuft im Leerlauf','starke Vibrationen am rechten Triebwerk, es läuft nur noch im Leerlauf','we have high vibration on the right engine, it is at idle power']]}),
+ A('feuer','Triebwerksbrand','engine fire',{weit:60,len:2000,beschaeftigt:22,hilfe:['Feuerwehr an die Bahn, wir evakuieren vielleicht auf der Bahn','request fire services at the runway, we may evacuate on the runway'],v:[
+  ['Feuer im linken Triebwerk, nach dem ersten Löschmittel aus','Feuer im linken Triebwerk, nach der ersten Löschflasche ist die Warnung aus','fire in the left engine, the warning is out after the first bottle'],
+  ['Feuer im rechten Triebwerk, Warnung steht noch','Feuer im rechten Triebwerk, beide Löschflaschen sind leer, die Warnung ist noch an','fire in the right engine, both bottles are used, the warning is still on']]}),
+ A('rauch','Rauch in der Kabine','smoke in the cabin',{weit:75,beschaeftigt:15,hilfe:['Feuerwehr an die Bahn, und Rettungswagen für Menschen mit Atembeschwerden','request fire services at the runway and ambulances for people with breathing problems'],v:[
+  ['Brennender Akku im Gepäckfach, mit Wasser gekühlt','ein Akku im Gepäckfach hat gebrannt, die Crew kühlt ihn mit Wasser','a battery caught fire in the overhead bin, the crew is cooling it with water'],
+  ['Rauch aus der hinteren Bordküche, Strom dort abgeschaltet','Rauch aus der hinteren Bordküche, wir haben dort den Strom abgeschaltet','we have smoke from the rear galley, the power there is off'],
+  ['Elektrischer Geruch im Cockpit, Crew unter Masken','elektrischer Brandgeruch im Cockpit, wir tragen Masken','we have an electrical smell in the cockpit, we are on oxygen masks']]}),
+ A('druck','Druckverlust','rapid decompression',{weit:150,beschaeftigt:30,hilfe:['Rettungswagen für Menschen mit Ohrenschmerzen und Verletzungen','request ambulances for people with ear pain and injuries'],v:[
+  ['Kabinendruck verloren, Masken gefallen, zwei Verletzte','der Kabinendruck ist weg, die Masken sind gefallen, wir haben zwei Verletzte','we lost cabin pressure, the masks are down, we have two injured people'],
+  ['Kabinendruck verloren, niemand verletzt','der Kabinendruck ist weg, die Masken sind gefallen, niemand ist verletzt','we lost cabin pressure, the masks are down, nobody is injured'],
+  ['Cockpitscheibe gerissen, Druck fällt langsam','eine Cockpitscheibe ist gerissen, der Druck fällt langsam','we have a cracked windshield, we are losing pressure slowly']]}),
+ A('vogel','Vogelschlag','bird strike',{weit:120,len:2200,hilfe:['Feuerwehr an der Bahn, und jemand muss die Startbahn nach Resten absuchen','request fire services at the runway, and please check the departure runway for debris'],v:[
+  ['Vogelschlag, rechtes Triebwerk beschädigt','mehrere Vögel, das rechte Triebwerk ist beschädigt und vibriert','we hit several birds, the right engine is damaged and vibrating'],
+  ['Vogelschlag, linkes Triebwerk beschädigt','mehrere Vögel, das linke Triebwerk ist beschädigt und vibriert','we hit several birds, the left engine is damaged and vibrating'],
+  ['Vogelschlag an der Scheibe, Sicht eingeschränkt','ein Vogel hat die Scheibe getroffen, der Kapitän sieht nach vorn fast nichts','a bird hit the windshield, the captain can not see much']]}),
+ A('hydraulik','Ausfall der Hydraulik','hydraulic failure',{weit:140,len:2700,hilfe:['wir können danach nicht lenken und brauchen einen Schlepper auf der Bahn','we can not steer after landing, we need a tug on the runway'],v:[
+  ['Ein Hydrauliksystem leer, keine Lenkung am Boden','ein Hydrauliksystem ist leer, am Boden können wir nicht lenken','we lost one hydraulic system, we have no steering on the ground'],
+  ['Klappen blockiert, Anflug mit hohem Tempo','die Klappen sind blockiert, wir kommen sehr schnell an','our flaps are stuck, we will land at high speed']]}),
+ A('fahrwerk','Problem mit dem Fahrwerk','landing gear problem',{weit:150,len:2500,hilfe:['Feuerwehr an der Bahn, die Passagiere sind auf eine harte Landung vorbereitet','request fire services at the runway, the cabin is prepared for a hard landing'],v:[
+  ['Rechtes Hauptfahrwerk nicht verriegelt','das rechte Hauptfahrwerk ist nicht verriegelt','our right main gear is not locked'],
+  ['Linkes Hauptfahrwerk nicht verriegelt','das linke Hauptfahrwerk ist nicht verriegelt','our left main gear is not locked'],
+  ['Bugfahrwerk fährt nicht aus','das Bugfahrwerk fährt nicht aus','our nose gear does not extend']]}),
+ A('reifen','geplatzter Reifen','blown tyre',{pan:1,weit:150,len:2600,hilfe:['Feuerwehr an der Bahn, und bitte prüfen Sie die Startbahn auf Reifenteile','request fire services at the runway, and please check the departure runway for debris'],v:[
+  ['Reifen links beim Start geplatzt','links ist beim Start ein Reifen geplatzt','we lost a tyre on the left main gear during departure'],
+  ['Reifen rechts beim Start geplatzt','rechts ist beim Start ein Reifen geplatzt','we lost a tyre on the right main gear during departure']]}),
+ A('sprit','Treibstoffmangel','fuel emergency',{weit:45,knapp:1,hilfe:['Feuerwehr bereit, ein zweiter Anflug ist nicht möglich','fire services please, we can not make a second approach'],v:[
+  ['Treibstoff fast leer nach langem Warten, kein zweiter Anflug','wir hatten zu lange Verspätung, der Treibstoff ist fast leer','we had too much delay, we are almost out of fuel'],
+  ['Treibstoffleck in der linken Fläche','wir verlieren Treibstoff aus der linken Tragfläche','we have a fuel leak in the left wing']]}),
+ A('elektrik','Stromausfall an Bord','electrical failure',{weit:100,len:2200,hilfe:['Feuerwehr bereit, der Funk kann jederzeit ausfallen','fire services please, we may lose our radio at any time'],v:[
+  ['Nur noch Batteriestrom, Funk kann ausfallen','beide Generatoren sind ausgefallen, wir fliegen auf Batterie','we lost both generators, we are on battery power'],
+  ['Mehrere Bildschirme im Cockpit ausgefallen','mehrere Bildschirme im Cockpit sind dunkel, wir fliegen mit den Ersatzinstrumenten','we lost several displays, we are on standby instruments']]}),
+ A('crew','Pilot nicht dienstfähig','pilot incapacitation',{weit:130,klinik:1,zu:['rettung','feuer'],hilfe:['ein Rettungswagen am Stand, und bitte einen langen, ruhigen Anflug','we need an ambulance at the stand and a long final please'],v:[
+  ['Kapitän bewusstlos, Erste Offizierin fliegt allein','der Kapitän ist bewusstlos, ich fliege allein','the captain is unconscious, I am flying alone'],
+  ['Erster Offizier mit starken Bauchschmerzen, Kapitän fliegt allein','der Erste Offizier hat starke Bauchschmerzen und fällt aus, ich fliege allein','the first officer has severe stomach pain, I am flying alone']]}),
+ A('turbulenz','Verletzte nach Turbulenz','injuries after severe turbulence',{pan:1,weit:115,klinik:1,zu:['rettung','feuer'],hilfe:['mehrere Rettungswagen am Stand','we need several ambulances at the stand'],v:[
+  ['Fünf Verletzte nach Turbulenz, zwei davon schwer','wir haben fünf Verletzte, zwei davon schwer','we have five injured people, two of them are serious'],
+  ['Drei Verletzte aus der Crew nach Turbulenz','drei Flugbegleiter sind verletzt, einer mit gebrochenem Bein','three flight attendants are injured, one has a broken leg']]}),
+ A('hagel','Hagelschaden','hail damage',{weit:120,len:2200,hilfe:['Feuerwehr bereit, wir sehen nach vorn sehr wenig','fire services please, our forward view is very limited'],v:[
+  ['Hagelschaden, beide Frontscheiben gesprungen','beide Frontscheiben sind gesprungen, wir sehen fast nichts','both windshields are cracked, we can not see much'],
+  ['Hagelschaden, Geschwindigkeitsanzeige unzuverlässig','die Geschwindigkeitsanzeige ist unzuverlässig, bitte sagen Sie uns unser Tempo','our airspeed is unreliable, please tell us our ground speed']]}),
+ A('bombe','Bombendrohung','bomb threat',{weit:90,zu:['polizei','feuer'],hilfe:['eine Parkposition weit weg vom Terminal, und die Polizei','we need a remote parking position and the police'],v:[
+  ['Zettel mit Drohung in der Toilette gefunden','die Crew hat in der Toilette einen Zettel mit einer Drohung gefunden','the crew found a note with a threat in the lavatory'],
+  ['Herrenlose Tasche, niemand kennt den Besitzer','in der Kabine steht eine fremde Tasche, niemand kennt den Besitzer','there is an unknown bag in the cabin, nobody knows the owner']]}),
+ A('rand','gewalttätiger Passagier','unruly passenger',{pan:1,weit:150,zu:['polizei','rettung'],hilfe:['die Polizei am Stand, und einen Sanitäter','we need the police at the stand and a medic'],v:[
+  ['Passagier überwältigt und gefesselt, ein Crewmitglied verletzt','ein Passagier hat die Crew angegriffen, er ist gefesselt, ein Flugbegleiter ist verletzt','a passenger attacked the crew, he is restrained, one flight attendant is injured'],
+  ['Passagier wollte die Tür öffnen, jetzt gefesselt','ein Passagier wollte die Tür öffnen, er ist gefesselt','a passenger tried to open the door, he is restrained now']]}),
+ A('eis','starke Vereisung','severe icing',{weit:110,hilfe:['im Moment nichts, erst einmal wärmere Luft','nothing at the moment, we just need warmer air'],v:[
+  ['Starkes Eis an den Flächen, hält die Höhe nicht','viel Eis an den Tragflächen, wir können die Höhe nicht halten','we have a lot of ice on the wings, we can not hold our altitude']]})];
+export const artVon=k=>ARTEN.find(a=>a.k===k);
+// Welche Arten ohne besondere Vorgabe vorkommen, je Arbeitsplatz
+export const UEBLICH={ground:['motor','rauch','medizin','vogel','hydraulik','fahrwerk','feuer','reifen','turbulenz','crew'],approach:['motor','rauch','medizin','vogel','hydraulik','fahrwerk','elektrik','reifen','rand','sprit','crew'],center:['druck','druck','motor','medizin','rauch','turbulenz','rand','crew','hagel','elektrik','hydraulik']};
+// Ein neuer Fall: Wie viel Treibstoff er noch hat, hängt davon ab, was passiert ist
+export const fall=(art,rolle)=>({v:art.v[Math.random()*art.v.length|0],gefragt:{},weiter:{},knapp:art.knapp,sprit:art.knapp?10+2*(Math.random()*5|0):rolle==='center'?60+10*(Math.random()*16|0):30+5*(Math.random()*16|0)});
+// Was man wissen sollte, bevor man weitermeldet
+export const NOETIG=['lage','bord','sprit'],NAME={lage:'Was ist passiert',bord:'Menschen an Bord',sprit:'Treibstoff'};
+// Auswahl am Telefon: die richtige Angabe und drei, die nur so klingen. Beim Fall stammen die falschen möglichst aus derselben Art
+const misch=l=>l.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+export function auswahl(f,was){const r=f.fall;if(was==='lage'){const eigene=f.notArt.v.filter(v=>v!==r.v).map(v=>v[0]),fremd=misch(ARTEN.filter(a=>a!==f.notArt).map(a=>misch(a.v)[0][0]));return misch([[r.v[0],true],...misch(eigene).concat(fremd).slice(0,3).map(t=>[t,false])])}
+  const v=was==='bord'?f.leute:f.sprit,S=new Set([v]);while(S.size<4){const d=was==='bord'?Math.round(v*(.55+Math.random()*.9))+(v<12?(Math.random()*6|0):0):v<25?6+2*(Math.random()*12|0):Math.round(v*(.4+Math.random()*1.3)/5)*5;if(d>1&&[...S].every(x=>Math.abs(x-d)>=Math.max(2,v*.07)))S.add(d)}
+  return misch([...S].map(x=>[was==='bord'?x+' Menschen an Bord':'Treibstoff für '+x+' Minuten',x===v]))}

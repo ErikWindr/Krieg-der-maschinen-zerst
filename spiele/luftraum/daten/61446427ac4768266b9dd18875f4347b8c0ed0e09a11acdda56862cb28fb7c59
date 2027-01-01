@@ -1,0 +1,254 @@
+// Luftraum: Flughäfen, Wegpunkte, Fluggesellschaften, Muster, Karriere. Fluggesellschaften und Wegpunkte sind erfunden
+export const NM=1852,FT=.3048,KT=.514444;
+// Der gerade geladene Flughafen. Intern liegt jede Landerichtung auf 270 Grad; kompass und wahr drehen für Anzeige, Funk und Sonne zurück
+export const PLATZ={};
+export const zuK=h=>{const v=((Math.round(h+PLATZ.kompass)%360)+360)%360;return v||360},vonK=h=>(((h-PLATZ.kompass)%360)+360)%360;
+// Flugzeugmuster: Maße in Metern, Leistung in Knoten und Fuß je Minute
+export const MUSTER={
+  A20N:{mtow:73.5,name:'A320',l:37.6,s:35.8,r:1.98,mot:2,motR:1.15,vapp:136,vr:145,steig:2600,sink:2200,ktas:450,decke:390,wk:'M',heckH:11.8,pfeil:25,wl:'shark'},
+  B738:{mtow:79,name:'B737',l:39.5,s:35.8,r:1.88,mot:2,motR:1.0,vapp:142,vr:148,steig:2500,sink:2200,ktas:452,decke:400,wk:'M',heckH:12.5,pfeil:25,wl:'fin'},
+  E190:{mtow:51.8,name:'E190',l:36.2,s:28.7,r:1.55,mot:2,motR:.85,vapp:128,vr:135,steig:2400,sink:2200,ktas:440,decke:390,wk:'M',heckH:10.6,pfeil:23,wl:'fin'},
+  AT76:{mtow:23,name:'ATR 72',l:27.2,s:27,r:1.4,mot:2,motR:.6,prop:1,vapp:112,vr:115,steig:1300,sink:1500,ktas:275,decke:230,wk:'M',heckH:7.7,pfeil:2,wl:''},
+  A333:{mtow:242,name:'A330',l:63.7,s:60.3,r:2.82,mot:2,motR:1.45,vapp:137,vr:150,steig:2000,sink:2000,ktas:470,decke:390,wk:'H',heckH:16.8,pfeil:30,wl:'fin'},
+  B77W:{mtow:351.5,name:'B777',l:73.9,s:64.8,r:3.1,mot:2,motR:1.85,vapp:149,vr:160,steig:2100,sink:2000,ktas:485,decke:380,wk:'H',heckH:18.5,pfeil:31,wl:''},
+  B744:{mtow:396.9,name:'B747 Fracht',l:70.6,s:64.4,r:3.25,mot:4,motR:1.35,vapp:152,vr:160,steig:1800,sink:1900,ktas:485,decke:360,wk:'H',heckH:19.4,pfeil:37,wl:'fin',buckel:1,fracht:1},
+  // Nur bei Flugshows und als Irrläufer: kleiner Jet und kleines Privatflugzeug
+  JETT:{mtow:5,name:'Kunstflugjet',l:12.1,s:9.5,r:.62,mot:2,motR:.34,vapp:120,vr:115,steig:4500,sink:4000,ktas:360,decke:300,wk:'L',heckH:4.2,pfeil:18,wl:'',show:1},C172:{mtow:1.1,name:'Cessna',l:8.3,s:11,r:.6,mot:1,motR:.5,prop:1,vapp:65,vr:55,steig:700,sink:700,ktas:110,decke:120,wk:'L',heckH:2.7,pfeil:0,wl:'',klein:1}};
+// sp: gesprochene Formen; die erste ist die übliche
+export const GESELL={
+  TTN:{fl:['A20N','A20N','A333'],name:'KWW Air',ruf:'Titan',sp:['titan'],f:['#ffffff','#ff9a1c','#15181d'],art:'band'},
+  SAT:{fl:['B738','B738','B77W'],name:'Saturn Airways',ruf:'Saturn',sp:['saturn'],f:['#f7f7f4','#1d3f8f','#c9a23a'],art:'heck'},
+  ORI:{fl:['A20N','E190'],name:'Orion Air',ruf:'Orion',sp:['orion'],f:['#f4f6f8','#0d6e6e','#7fd0c4'],art:'welle'},
+  PHX:{fl:['B738'],name:'Phoenix Jet',ruf:'Phoenix',sp:['phoenix','phönix'],f:['#fdfdfd','#c02a2a','#f2a03a'],art:'heck'},
+  ATS:{fl:['A20N','A333'],name:'Atlantis',ruf:'Atlantis',sp:['atlantis'],f:['#eef4f8','#1878b8','#0c3c66'],art:'welle'},
+  TIB:{fl:['AT76','AT76','E190'],name:'Skyline Regio',ruf:'Skyline',sp:['skyline'],f:['#ffffff','#4a8f3c','#23401c'],art:'band',regio:1},
+  VUL:{fl:['B744','B77W'],name:'Apollo Cargo',ruf:'Apollo',sp:['apollo'],f:['#e9e9e6','#5a3a8c','#f0b428'],art:'band',fracht:1},
+  // extra: fliegt nie im Linienverkehr mit
+  KOM:{fl:['JETT'],name:'Kunstflugstaffel Comet',ruf:'Comet',sp:['comet'],f:['#f4f6f8','#c81e2e','#15181d'],art:'band',extra:1},
+  SPA:{fl:[],name:'Privatflieger',ruf:'Sparrow',sp:['sparrow'],f:['#ffffff','#2a6fb0','#15181d'],art:'band',extra:1}};
+export const LINIE=Object.keys(GESELL).filter(g=>!GESELL[g].extra);
+import {punkte} from './wegpunkte.js';
+const p=(x,n)=>[x*NM,-n*NM];   // Seemeilen nach Osten und Norden
+// Anflugbereich: vier Einflugpunkte, vier Ausflugpunkte
+const LAGE={NO:p(30,24),NW:p(-26,26),SO:p(28,-26),SW:p(-27,-24),aN:p(2,38),aW:p(-38,2),aS:p(0,-38),aO:p(38,3),hN:p(12,8),hS:p(12,-9),W1:p(-78,34),W2:p(-80,-12),S1:p(-44,-62),S2:p(28,-62),O1:p(86,2),O2:p(72,48),N:p(-14,61),kO:p(18,22),kW:p(-20,-14)};
+export const APP={radius:42,ein:{},aus:{},hilf:{}};
+// Streckensektor: Die Form bleibt, die Namen der Punkte kommen vom Flughafen
+export const CTR={poly:[[-78,52],[10,64],[82,46],[88,-18],[58,-60],[-20,-64],[-80,-40]].map(([x,n])=>p(x,n)),fix:{},rand:[],strecken:[],zufluss:[],sektor:{}};
+// Die Wegpunkte des Platzes nach ihrer Aufgabe: NO ist der Einflugpunkt im Nordosten und so weiter
+export const PKT={};
+function punkteSetzen(id){Object.assign(PKT,punkte(id));const o=l=>Object.fromEntries(l.map(k=>[PKT[k],LAGE[k]])),leer=x=>{for(const k in x)delete x[k]},w=s=>s.split(' ').map(l=>l.split('-').map(k=>PKT[k]));for(const x of[APP.ein,APP.aus,APP.hilf,CTR.fix,CTR.sektor])leer(x);Object.assign(APP.ein,o(['NO','NW','SO','SW']));Object.assign(APP.aus,o(['aN','aW','aS','aO']));Object.assign(APP.hilf,o(['hN','hS']));Object.assign(CTR.fix,o(['W1','W2','S1','S2','O1','O2','N','kO','kW','NO','NW','SO','SW']));CTR.rand=['W1','W2','S1','S2','O1','O2','N'].map(k=>PKT[k]);CTR.strecken=w('W1-kW-S2 W2-kW-kO-O2 S1-kW-NW-N N-kO-SO-S2 O1-kO-NW-W1 O1-SO-SW-W2 O2-NO-SO-S1 O2-kO-kW-W2 S2-SO-NO-O2 W1-NW-kO-O1');CTR.zufluss=w('W1-NW N-NW O2-NO O1-NO S2-SO S1-SW W2-SW');for(const [k,s] of Object.entries({N:['Nord','127.5'],O2:['Nord','127.5'],O1:['Ost','134.2'],S2:['Süd','129.9'],S1:['Süd','129.9'],W1:['West','133.6'],W2:['West','133.6']}))CTR.sektor[PKT[k]]=s}
+// Frequenz des Nachbarsektors hinter einem Ausflugpunkt. Sie steht genau so auf den Schirmen und ist nie die eigene
+export const nachbarF=x=>{const f=CTR.sektor[x]?.[1]||'127.5';return f===FREQ.center?'128.3':f};
+export const FREQ={};
+// ---------- Boden: x Osten, z Süden, Meter ----------
+export const BAHN={},KNOTEN={},KANTEN=[],STAND={};
+function falkenberg(){const E=KANTEN,K=[];for(const [n,g,z] of[['27R','09L',-640],['27L','09R',640]])BAHN[n]={n,geg:g,z,x0:1800,xs:1800,x1:-1800,b:60,an:true,ab:true,raus:[],auf:[]};
+const k=(n,x,z,o)=>{KNOTEN[n]={n,x,z,...o};K.push(n)},e=(a,b,w)=>E.push([a,b,w]);
+const XV=[-1750,-1100,-900,-500,-300,100,300,500,900,1200,1750];
+for(const s of[-1,1]){const N=s<0?'N':'S',A=s<0?'A':'B',C=s<0?'C':'D',R=s<0?'27R':'27L';
+  // Parallelrollweg A oder B, Vorfeldrollweg C oder D
+  XV.forEach((x,i)=>{k(A+x,x,s*440);if(i)e(A+XV[i-1],A+x,A)});
+  const cx=[-900,...Array.from({length:10},(_,i)=>-405+i*90),900].concat([-500,500]).sort((a,b)=>a-b);
+  cx.forEach((x,i)=>{k(C+x,x,s*250);if(i)e(C+cx[i-1],C+x,C)});
+  for(const x of[-900,-500,500,900])e(A+x,C+x,x===-900?'M':x===900?'N':x<0?'E':'F');
+  for(let i=0;i<10;i++){const x=-405+i*90,nr=(s<0?101:201)+i,gross=i===2||i===7;k('S'+nr,x,s*125,{stand:nr});STAND[nr]={nr,x,z:s*125,h:s<0?180:0,lane:C+x,gross,seite:N};e('S'+nr,C+x,'')}
+  // Bahnverbindungen: 1 = volle Länge, 2 = Einmündung, 3 bis 5 Schnellabrollwege, 6 = Bahnende
+  const v=[[1,1750,1750,1],[2,1200,1200,1],[3,100,300,0],[4,-500,-300,0],[5,-1100,-900,0],[6,-1750,-1750,1]];
+  for(const [nr,xt,xr,g] of v){const h='H'+A+nr,r='R'+A+nr,f=g?.0:.42;k(h,xt+(xr-xt)*f,s*(g?535:524),{halt:R,rw:A+nr});k(r,xr,s*640,{bahn:R,zone:R,rw:A+nr});e(A+xt,h,A+nr);e(h,r,A+nr);if(nr>2)BAHN[R].raus.push({x:xr,h,w:A+xt,p:[],rw:A+nr,v:nr<6?13:7});if(nr===1)BAHN[R].auf.push({x:xr,h,p:[]})}}
+// Verbindung Nord-Süd
+e('C-900','D-900','M');e('C900','D900','N');
+// Frachtvorfeld nördlich der Nordbahn: nur über die Bahn erreichbar
+k('G1750',1750,-840);k('G1100',1100,-840);k('G700',700,-840);k('G-900',-900,-840);k('G-1750',-1750,-840);
+for(let i=0;i<4;i++){const x=760+i*100,nr=301+i;k('G'+x,x,-840)}
+const gx=[-1750,-900,700,760,860,960,1060,1100,1750];gx.forEach((x,i)=>{if(i)e('G'+gx[i-1],'G'+x,'G')});
+for(let i=0;i<4;i++){const x=760+i*100,nr=301+i;k('S'+nr,x,-965,{stand:nr});STAND[nr]={nr,x,z:-965,h:0,lane:'G'+x,gross:1,seite:'F',fracht:1};e('S'+nr,'G'+x,'')}
+k('HG1',1750,-745,{halt:'27R',rw:'G1'});e('G1750','HG1','G1');e('HG1','RA1','G1');
+k('HG5',-900,-745,{halt:'27R',rw:'G5'});e('G-900','HG5','G5');e('HG5','RA5','G5');BAHN['27R'].auf.push({x:1750,h:'HG1',p:[]});for(const n in STAND)STAND[n].br=!STAND[n].fracht}
+export const WEGWORT={A:'Alpha',B:'Bravo',C:'Charlie',D:'Delta',E:'Echo',F:'Foxtrot',G:'Golf',H:'Hotel',I:'India',J:'Juliett',K:'Kilo',L:'Lima',M:'Mike',N:'November',O:'Oscar',P:'Papa',Q:'Quebec',R:'Romeo',S:'Sierra',T:'Tango',U:'Uniform',V:'Victor',W:'Whiskey',X:'X-Ray',Y:'Yankee',Z:'Zulu'};
+export const FALKENBERG={id:'falkenberg',name:'Falkenberg',staat:'Übungsflughafen, erfunden',code:'EDKW',ruf:{de:'Falkenberg',en:'Falkenberg'},H:58,wahr:0,kompass:0,qnh:1016,freq:{ground:'121.8',tower:'118.7',approach:'119.5',center:'132.4'},bereich:[-1900,-1010,1900,700]};
+export const PLAETZE=[['falkenberg','Falkenberg','Übungsflughafen'],['leipzig','Leipzig/Halle','Deutschland'],['dresden','Dresden','Deutschland'],['berlin','Berlin Brandenburg','Deutschland'],['frankfurt','Frankfurt am Main','Deutschland'],['muenchen','München','Deutschland'],['newyork','New York John F. Kennedy','USA'],['losangeles','Los Angeles','USA'],['london','London Heathrow','Großbritannien'],['paris','Paris Charles de Gaulle','Frankreich'],['dubai','Dubai','Vereinigte Arabische Emirate'],['tokio','Tokio Haneda','Japan']];
+const nachher=[];export const beiWechsel=f=>{nachher.push(f);f()};
+// Flughafen einsetzen: J kommt aus plaetze/*.json, ohne J gilt Falkenberg
+export function platzSetzen(J){for(const o of[PLATZ,BAHN,KNOTEN,STAND])for(const q in o)delete o[q];KANTEN.length=0;const P=J||FALKENBERG;punkteSetzen(P.id);for(const q of['id','name','staat','code','ruf','H','wahr','kompass','qnh'])PLATZ[q]=P[q];Object.assign(FREQ,P.freq);PLATZ.bereich=P.bereich||P.grenze;PLATZ.quer=P.quer||[];PLATZ.daten=J||null;
+  if(!J)falkenberg();else{const N=J.knoten.map((_,i)=>'k'+i);for(const s of[...J.staende,...J.rest])N[s[1]]='S'+s[0];J.knoten.forEach(([x,z,b,h],i)=>{const o=KNOTEN[N[i]]={n:N[i],x,z};if(b){if(h)o.halt=b;else o.zone=b}});for(const [a,b,w] of J.kanten)KANTEN.push([N[a],N[b],w]);
+    J.staende.forEach(([nr,i,l,h,g,f,b])=>{const o=KNOTEN[N[i]];o.stand=nr;STAND[nr]={nr,x:o.x,z:o.z,h,lane:N[l],gross:g,fracht:f||undefined,br:!!b}});J.rest.forEach(([nr,i])=>{KNOTEN[N[i]].stand=nr});
+    for(const b of J.bahnen){const V=e=>({...e,h:N[e.h],...(e.w!==undefined?{w:N[e.w]}:{})});BAHN[b.n]={...b,raus:b.raus.map(V),auf:b.auf.map(V)};for(const e of b.raus){const h=KNOTEN[N[e.h]];h.rw=h.rw||e.rw||''}}}
+  const w=new Set();for(const [,,n] of KANTEN)if(n&&!/\d/.test(n))for(const c of n)w.add(c);PLATZ.wege=[...w];for(const f of nachher)f()}
+// ---------- Karriere ----------
+// n: Flüge, takt: Sekunden zwischen zwei Flügen, zeit: Tageszeit, wetter: klar|wolkig|regen|nebel|gewitter
+const S=(t,x,o)=>({titel:t,text:x,zeit:12,wetter:'klar',tower:0,cross:0,lesefehler:0,notfall:0,...o});
+export const KARRIERE={
+ ground:{name:'Ground Control',raum:'tower',kurz:'Der Tower. Du führst Flugzeuge vom Stand zur Bahn und zurück.',stufen:[
+  S('Erster Funkspruch','Drei Abflüge, viel Zeit. Zurückstoßen, rollen lassen, an den Tower übergeben.',{n:3,takt:95,an:0,hilfe:1}),
+  S('Ankunft','Gelandete Flugzeuge wollen an ihren Stand. Achte auf die Rollwege.',{n:4,takt:85,an:1,hilfe:1}),
+  S('Vormittagswelle','An- und Abflüge zugleich.',{n:8,takt:62,an:.5,zeit:9.5,wetter:'wolkig'}),
+  S('Freigabe','Heute hast du auch den Tower: Start- und Landefreigaben kommen von dir.',{n:7,takt:75,an:.5,tower:1,hilfe:1}),
+  S('Frachtvorfeld','Die Frachter stehen nördlich der Nordbahn und müssen sie kreuzen.',{n:9,takt:62,an:.5,tower:1,cross:.45,zeit:17.6}),
+  S('Dichter Nebel','Du siehst kaum das Vorfeld. Arbeite mit dem Bodenradar.',{n:9,takt:60,an:.5,tower:1,cross:.2,zeit:8,wetter:'nebel'}),
+  S('Nachtschicht im Regen','Nasse Bahnen, wenig Licht, müde Piloten: Prüfe jede Rücklesung.',{n:12,takt:54,an:.5,tower:1,cross:.25,zeit:23,wetter:'regen',lesefehler:.12}),
+  S('Hauptverkehrszeit','Voller Flughafen, beide Bahnen, ein Notfall.',{n:18,takt:43,an:.5,tower:1,cross:.2,zeit:18.6,wetter:'wolkig',lesefehler:.08,notfall:1})]},
+ approach:{name:'Approach Control',raum:'radar',kurz:'Der Radarraum. Du ordnest Anflüge zu einer Perlenkette und bringst sie auf das ILS.',stufen:[
+  S('Auf den Leitstrahl','Drei Anflüge nacheinander. Kurs, Höhe, ILS-Freigabe, Übergabe an den Tower.',{n:3,takt:200,an:1,hilfe:1}),
+  S('Zwei Bahnen','Anflüge auf beide Parallelbahnen.',{n:5,takt:125,an:1,hilfe:1}),
+  S('Steigen lassen','Abflüge kommen dazu und müssen durch die Anflüge hindurch.',{n:7,takt:105,an:.55}),
+  S('Staffelung','Dichter Verkehr. Drei Meilen oder tausend Fuß, immer.',{n:9,takt:82,an:.7}),
+  S('Schwer und leicht','Großraumjets und Turboprops mit sehr verschiedenem Tempo.',{n:10,takt:78,an:.7,mix:1}),
+  S('Gewitterlage','Eine Gewitterzelle steht im Anflug. Führe alle darum herum.',{n:10,takt:80,an:.7,wetter:'gewitter'}),
+  S('Falsch verstanden','Nicht jede Rücklesung stimmt.',{n:12,takt:70,an:.7,lesefehler:.13,mix:1}),
+  S('Rushhour','Achtzehn Flüge, ein Notfall, keine Pause.',{n:18,takt:57,an:.68,lesefehler:.07,notfall:1,mix:1})]},
+ center:{name:'Center',raum:'radar',kurz:'Die Streckenkontrolle. Du trennst Reiseflüge, die sich in elf Kilometern Höhe kreuzen.',stufen:[
+  S('Ruhiger Himmel','Vier Überflüge. Radarkontakt bestätigen, begleiten, übergeben.',{n:4,takt:90,zu:0,hilfe:1}),
+  S('Kreuzende Wege','Zwei Strecken, eine Flugfläche. Trenne sie rechtzeitig.',{n:7,takt:68,zu:0,hilfe:1}),
+  S('Sinkflug nach Falkenberg','Anflüge müssen auf Flugfläche 110 herunter, bevor du sie abgibst.',{n:8,takt:66,zu:.5,hilfe:1}),
+  S('Nachmittag','Überflüge, Sinkflüge und Abflüge im selben Sektor.',{n:12,takt:54,zu:.35,ab:.2}),
+  S('Direktwege','Alle wollen abkürzen. Gib ihnen, was geht.',{n:14,takt:50,zu:.16,ab:.12,wunsch:1}),
+  S('Gewitterfront','Eine Front liegt quer im Sektor.',{n:14,takt:50,zu:.3,ab:.2,wetter:'gewitter'}),
+  S('Funkmissverständnisse','Hör genau hin, was zurückgelesen wird.',{n:16,takt:45,zu:.3,ab:.2,lesefehler:.12}),
+  S('Voller Sektor','Zweiundzwanzig Flüge und ein Notsinkflug.',{n:22,takt:38,zu:.3,ab:.2,lesefehler:.07,notfall:1})]}};
+// Weltweite Einsätze: je Arbeitsplatz eine Schicht an jedem echten Flughafen. Sie hängen hinter den acht Schichten in Falkenberg, damit alte Sterne gültig bleiben
+export const DAHEIM=8,WELT_AB=3;
+const P=(platz,t,x,o)=>S(t,x,{platz,...o});
+KARRIERE.ground.stufen.push(
+  P('dresden','Eine Bahn für alle','Starts und Landungen teilen sich die einzige Piste. Lass keine Lücke ungenutzt.',{n:8,takt:82,an:.5,tower:1,hilfe:1}),
+  P('leipzig','Nachtsprung der Frachter','Bei Nacht kommen die Frachter. Ihr Vorfeld liegt südlich der Südbahn.',{n:9,takt:78,an:.5,tower:1,cross:.6,zeit:23}),
+  P('berlin','Morgen in der Hauptstadt','Zwei Bahnen, ein Terminal dazwischen und ein enger Innenhof.',{n:10,takt:66,an:.5,tower:1,cross:.1,zeit:7}),
+  P('muenchen','Umsteigewelle','Alle wollen gleichzeitig weg, und die Rollwege sind lang.',{n:12,takt:60,an:.42,tower:1,cross:.1,zeit:16.5,wetter:'wolkig'}),
+  P('london','Dichter Takt','Eine Bahn nur für Landungen, eine nur für Starts. Nebel liegt über den Rollwegen.',{n:14,takt:56,an:.5,tower:1,cross:.1,zeit:8,wetter:'nebel'}),
+  P('paris','Vier Pisten','Wer außen landet, muss die innere Bahn kreuzen. Freigeben darfst nur du.',{n:14,takt:58,an:.55,tower:1,cross:.15,zeit:13}),
+  P('frankfurt','Drehkreuz im Regen','Drei Bahnen, nasser Asphalt, unaufmerksame Piloten.',{n:15,takt:54,an:.5,tower:1,cross:.2,zeit:18.5,wetter:'regen',lesefehler:.08}),
+  P('losangeles','Zwei Bahnpaare','Im Norden und Süden landen sie außen und starten innen.',{n:16,takt:50,an:.52,tower:1,cross:.15,zeit:18.5}),
+  P('dubai','Großraumjets bei Nacht','Um Mitternacht rollen hier fast nur Großraumjets.',{n:16,takt:52,an:.5,tower:1,cross:.2,zeit:23.5,schwer:.75}),
+  P('tokio','Insel in der Bucht','Kurze Wege, wenig Platz, viel Verkehr. Und ein Notfall.',{n:18,takt:48,an:.5,tower:1,cross:.1,zeit:10,wetter:'wolkig',notfall:1}),
+  P('newyork','Rushhour am Kennedy','Der volle Flughafen am Abend. Danach schreckt dich nichts mehr.',{n:22,takt:43,an:.5,tower:1,cross:.15,zeit:18.6,wetter:'wolkig',lesefehler:.08,notfall:1}));
+KARRIERE.approach.stufen.push(
+  P('dresden','Perlenkette','Eine einzige Landebahn. Reihe alle sauber hintereinander auf.',{n:4,takt:160,an:1,hilfe:1}),
+  P('leipzig','Zwei Bahnen, viel Platz','Verteile die Anflüge auf Nord und Süd.',{n:6,takt:120,an:.85,zeit:23,mix:1}),
+  P('berlin','Wochenendverkehr','Anflüge und Abflüge mischen sich.',{n:8,takt:105,an:.65}),
+  P('muenchen','Vor den Alpen','Dichter Verkehr aus allen Richtungen.',{n:9,takt:96,an:.68,wetter:'wolkig'}),
+  P('paris','Vier Pisten, zwei Anflüge','Gelandet wird ganz im Norden und ganz im Süden.',{n:10,takt:92,an:.68}),
+  P('tokio','Über der Bucht','Schwere Jets und kurze Abstände.',{n:10,takt:90,an:.7,mix:1}),
+  P('losangeles','Aus der Wüste ans Meer','Zwei Landebahnen weit auseinander, Abflüge dazwischen.',{n:11,takt:88,an:.68,mix:1}),
+  P('london','Eine Landebahn für alle','Heathrow landet auf einer Bahn. Abstände sind alles.',{n:10,takt:92,an:.75}),
+  P('frankfurt','Gewitter über dem Main','Eine Zelle steht im Anflug.',{n:11,takt:90,an:.7,wetter:'gewitter'}),
+  P('dubai','Mitternachtswelle','Großraumjets auf eine Landebahn, und nicht jede Rücklesung stimmt.',{n:12,takt:86,an:.75,zeit:23.5,mix:1,schwer:.6,lesefehler:.1}),
+  P('newyork','Der härteste Anflug','Eine Landebahn, viel Verkehr, ein Notfall.',{n:14,takt:80,an:.7,mix:1,lesefehler:.07,notfall:1}));
+KARRIERE.center.stufen.push(
+  P('dresden','Ruhige Grenze','Wenige Überflüge und die ersten Sinkflüge.',{n:6,takt:78,zu:.3,hilfe:1}),
+  P('leipzig','Frachter in der Nacht','Schwere Frachter sinken durch den Reiseverkehr.',{n:8,takt:68,zu:.45,zeit:23}),
+  P('berlin','Hauptstadtsektor','Anflüge, Abflüge und Überflüge zugleich.',{n:10,takt:60,zu:.35,ab:.25}),
+  P('muenchen','Nord und Süd','Die Strecken über die Alpen kreuzen sich hier.',{n:12,takt:55,zu:.3,ab:.2}),
+  P('tokio','Pazifikrouten','Lange Strecken, volle Flugflächen.',{n:13,takt:52,zu:.3,ab:.25}),
+  P('dubai','Zwischen den Kontinenten','Alle fliegen in ähnlichen Höhen.',{n:14,takt:50,zu:.25,ab:.25,zeit:23.5}),
+  P('losangeles','Küstenverkehr','Viele Abflüge steigen durch den Sektor.',{n:15,takt:48,zu:.25,ab:.35}),
+  P('paris','Herz Europas','Nicht jede Rücklesung stimmt.',{n:16,takt:46,zu:.3,ab:.2,lesefehler:.1}),
+  P('frankfurt','Gewitterfront am Main','Die Front lässt nur schmale Wege.',{n:16,takt:47,zu:.3,ab:.2,wetter:'gewitter'}),
+  P('london','Tor zum Atlantik','Der Verkehr aus Übersee trifft auf den Kontinent.',{n:19,takt:42,zu:.3,ab:.25,lesefehler:.06}),
+  P('newyork','Der volle Himmel','Vierundzwanzig Flüge und ein Notsinkflug.',{n:24,takt:37,zu:.3,ab:.25,lesefehler:.07,notfall:1}));
+// Dritter Abschnitt: noch mehr Ground, und für jeden Arbeitsplatz eine Meisterklasse. Alles hängt hinten an, damit alte Sterne gültig bleiben. m: Meisterklasse, k: Königsklasse, er: so viel kommt zusätzlich dazwischen
+KARRIERE.ground.stufen.push(
+  S('Schichtbeginn um sechs','Die erste Welle des Tages. Alle wollen zugleich zurückstoßen.',{n:11,takt:50,an:.35,zeit:6.2}),
+  S('Suppe auf dem Vorfeld','Nebel. Vom Fenster aus siehst du nichts, der Bodenschirm zeigt alles.',{n:12,takt:50,an:.5,zeit:7.5,wetter:'nebel',lesefehler:.06}),
+  P('dresden','Kurze Wege','Ein kleines Vorfeld, auf dem sich trotzdem alle begegnen.',{n:9,takt:62,an:.5,hilfe:1}),
+  P('leipzig','Frachter auf Achse','Schwere Frachter kreuzen, Paketwagen warten. Halte die Wege frei.',{n:11,takt:56,an:.5,cross:.4,zeit:23}),
+  P('muenchen','Lange Rollwege','Von einem Ende zum anderen dauert es Minuten. Denk voraus.',{n:13,takt:50,an:.5,zeit:9}),
+  P('frankfurt','Das Vorfeld am Main','Drei Bahnen, zwei Terminals und Dutzende Kreuzungen.',{n:15,takt:46,an:.5,zeit:13,wetter:'wolkig'}),
+  P('paris','Drehkreuz mit Umwegen','Vier Pisten liegen weit draußen, dazwischen kreuzt sich alles.',{n:16,takt:45,an:.5,zeit:17,wetter:'regen',lesefehler:.06}),
+  P('losangeles','Stau in der Hufeisenkurve','Zwei Bahnpaare, ein enges Vorfeld. Wer hier zögert, blockiert alle.',{m:1,n:20,takt:39,an:.5,zeit:18,lesefehler:.08,er:1}),
+  P('newyork','Königsklasse Ground','Der berüchtigte Rollverkehr am Kennedy. Nachts, im Regen.',{m:1,k:1,n:26,takt:34,an:.5,zeit:22,wetter:'regen',lesefehler:.1,er:2}),
+  S('Zwei Notrufe, zwei Bahnen','Beide Bahnen voll, und es bleibt nicht bei einem Mayday.',{m:1,n:20,takt:41,an:.5,tower:1,cross:.25,zeit:17.8,wetter:'regen',lesefehler:.07,notfall:2,er:1}),
+  P('dresden','Eine Bahn, kein Spielraum','Dichter Nebel und doppelt so viel Verkehr wie sonst auf der einzigen Piste.',{m:1,n:15,takt:62,an:.5,tower:1,zeit:7,wetter:'nebel',lesefehler:.08,notfall:1,er:1}),
+  P('paris','Kreuzen im Minutentakt','Alle Landungen müssen über die Startbahnen. Jede Lücke zählt.',{m:1,n:20,takt:46,an:.6,tower:1,cross:.2,zeit:19,wetter:'wolkig',lesefehler:.08,er:2}),
+  P('dubai','Nur Schwergewichte','Fast jeder Start hinterlässt Wirbel. Rechne mit jeder Sekunde.',{m:1,n:19,takt:47,an:.5,tower:1,cross:.2,zeit:0.5,schwer:.92,notfall:1,er:2}),
+  P('london','Heathrow am Limit','Landung auf Landung, dazwischen ein Start. Den ganzen Tag, ohne Luft.',{m:1,n:24,takt:41,an:.5,tower:1,cross:.1,zeit:16,wetter:'regen',lesefehler:.09,notfall:1,er:2}),
+  P('newyork','Königsklasse Tower','Gewitter, voller Platz, zwei Notfälle. Wer das schafft, dem macht niemand mehr etwas vor.',{m:1,k:1,n:28,takt:37,an:.5,tower:1,cross:.2,zeit:18.7,wetter:'gewitter',lesefehler:.1,notfall:2,er:3}));
+KARRIERE.approach.stufen.push(
+  S('Doppelter Mayday','Zwei Notfälle in einer vollen Welle. Beide wollen zuerst landen.',{m:1,n:19,takt:55,an:.72,mix:1,lesefehler:.07,notfall:2,er:1}),
+  P('dresden','Eine Bahn im Sturm','Gewitter im Anflug und nur eine Piste, auf der alle landen wollen.',{m:1,n:12,takt:92,an:.8,wetter:'gewitter',mix:1,lesefehler:.06,er:1}),
+  P('tokio','Taifunreste','Zellen über der Bucht, schwere Jets, enge Abstände.',{m:1,n:15,takt:76,an:.7,wetter:'gewitter',mix:1,schwer:.4,lesefehler:.07,er:1}),
+  P('london','Kein Meter zu viel','Eine Landebahn, ein endloser Strom. Jede Meile Lücke ist eine verlorene Landung.',{m:1,n:15,takt:80,an:.85,mix:1,lesefehler:.08,er:2}),
+  P('dubai','Schwer, leicht, schwer','Großraumjets und kleine Maschinen im Wechsel. Die Wirbel verzeihen nichts.',{m:1,n:15,takt:80,an:.8,zeit:1,mix:1,schwer:.55,lesefehler:.08,notfall:1,er:2}),
+  P('frankfurt','Schichtende verschoben','Anflüge, Abflüge, ein Notfall und eine Front, die nicht weiterzieht.',{m:1,n:17,takt:72,an:.65,zeit:20,wetter:'gewitter',mix:1,lesefehler:.09,notfall:1,er:2}),
+  P('newyork','Königsklasse Approach','Der härteste Luftraum der Welt an seinem schlimmsten Abend.',{m:1,k:1,n:18,takt:74,an:.72,zeit:19,wetter:'gewitter',mix:1,schwer:.3,lesefehler:.1,notfall:2,er:3}));
+KARRIERE.center.stufen.push(
+  S('Zwei fallen aus der Reihe','Voller Sektor und zwei Notfälle, die nichts miteinander zu tun haben.',{m:1,n:23,takt:37,zu:.3,ab:.2,lesefehler:.07,notfall:2,er:1}),
+  P('dresden','Frontdurchzug','Ein breites Gewitterband. Alle wollen durch dieselbe Lücke.',{m:1,n:19,takt:42,zu:.35,ab:.2,wetter:'gewitter',lesefehler:.06,er:1}),
+  P('muenchen','Ferienbeginn','Alles fliegt nach Süden, und jeder möchte abkürzen.',{m:1,n:24,takt:36,zu:.25,ab:.25,wunsch:.7,lesefehler:.07,er:2}),
+  P('leipzig','Nacht der Frachter','Schwere Sinkflüge durch den Reiseverkehr, dazu müde Piloten.',{m:1,n:22,takt:38,zu:.5,ab:.15,zeit:2,schwer:.5,lesefehler:.12,notfall:1,er:1}),
+  P('london','Atlantikwelle','Dutzende Ankünfte aus Übersee, alle in denselben Höhen.',{m:1,n:26,takt:34,zu:.4,ab:.2,zeit:6,lesefehler:.08,notfall:1,er:2}),
+  P('paris','Streik nebenan','Der Nachbarsektor ist unterbesetzt. Sein Verkehr kommt zu dir.',{m:1,n:28,takt:32,zu:.3,ab:.25,wunsch:.3,lesefehler:.09,er:3}),
+  P('newyork','Königsklasse Center','Dreißig Flüge, eine Gewitterfront, zwei Notfälle. Viel Glück.',{m:1,k:1,n:30,takt:32,zu:.3,ab:.25,wetter:'gewitter',lesefehler:.1,notfall:2,er:3}));
+// ---------- Themenschichten in Falkenberg ----------
+// th: Thema, nur dort. brief: Einweisung vor der Schicht. skript: was wann passiert (t als Anteil der Schicht). gebiete: Sperrgebiete in Seemeilen vom Platz (x nach Osten, z nach Süden), ab und bis als Anteil
+const H=(t,x,brief,o)=>S(t,x,{th:1,brief,er:-9,...o}),n_=(t,art)=>({t,a:'notfall',art}),zu=(t,min,grund,mehr)=>({t,a:'zu',min,grund,mehr});
+KARRIERE.center.stufen.push(
+  H('Ost und West','Heute lernst du, warum jeder auf seiner Höhe fliegt.',['Oben ordnet sich der Verkehr nach der Himmelsrichtung. Ostwärts fliegen alle auf ungeraden Flugflächen, westwärts auf geraden.','Schau bei jedem neuen Flug zuerst auf seinen Kurs und dann auf seine Höhe. Passt beides zusammen, weißt du schon, wem er nie begegnen wird.','Trenne nur die, die in dieselbe Hälfte fliegen und sich kreuzen.'],{n:7,takt:72,zu:0,hilfe:1}),
+  H('Warten über ROBEL','Approach nimmt für einige Minuten niemanden mehr an. Wohin mit den Anflügen?',['In Falkenberg wird die Bahn geprüft. Approach wird dir mitten in der Schicht sagen, dass nichts mehr geht.','Lass die Anflüge an ihren Einflugpunkten kreisen: ROBEL, RANIN, SULUS oder BATGA. Jeder bekommt eine eigene Höhe, 1000 Fuß über dem nächsten, und eine Uhrzeit, wann es weitergeht.','Öffnet Approach wieder, gibst du zuerst den Untersten ab.'],{n:9,takt:66,zu:.75,hilfe:1,skript:[zu(.2,7,'Bahnprüfung')]}),
+  H('Herz in elf Kilometern','Ein Passagier bricht zusammen. Jede Minute zählt, und du bist der Erste, der davon hört.',['Medizinische Notfälle sind der häufigste Grund für eine außerplanmäßige Landung. Viele Piloten rufen dabei Pan-Pan, nicht Mayday: dringend, aber das Flugzeug selbst ist in Ordnung.','Frag nach Alter, Beschwerden und ob der Patient bei Bewusstsein ist. Biete Flughäfen mit Krankenhaus in der Nähe an, Taste O.','Danach rufst du die Stelle an, die ihn als Nächstes bekommt. Am Ende der Kette steht ein Rettungswagen, und der muss wissen, für wen er kommt.'],{n:10,takt:60,zu:.35,ab:.15,hilfe:1,skript:[n_(.3,'medizin')]}),
+  H('Die Masken fallen','Ein Notsinkflug mitten durch den Verkehr.',['Fällt der Kabinendruck, bleibt den Menschen ohne Maske kaum eine Minute. Die Piloten sinken deshalb sofort auf Flugfläche 100 und rufen dich erst dabei.','Räum alles unter ihm zur Seite. Frag ihn in den ersten Sekunden nichts, er hat Masken auf und arbeitet eine Checkliste ab.','Ist er unten, frag nach Verletzten, Menschen an Bord und Treibstoff. Tief unten verbraucht er viel mehr.'],{n:13,takt:50,zu:.3,ab:.2,zeit:15,skript:[n_(.35,'druck')]}),
+  H('Stille auf der Frequenz','Einer antwortet nicht mehr. Und kurz darauf noch einer.',['Bei Funkausfall schaltet der Pilot seinen Transponder auf 7600 und fliegt weiter wie geplant. Das ist weltweit so abgesprochen.','Du löst jeden Konflikt mit dem, der dich hört. Gib den Stummen viel Platz.'],{n:13,takt:50,zu:.25,ab:.15,skript:[{t:.2,a:'funk'},{t:.5,a:'funk'}]}),
+  H('Ein Triebwerk weniger','Mit einem Triebwerk fliegt ein Jet sicher weiter, aber nicht hier oben.',['Mit nur einem Triebwerk kann ein Jet seine Höhe nicht halten. Er sinkt auf rund 24.000 Fuß, meist langsam und geradeaus.','Die Crew sucht dann keinen nahen, sondern einen guten Flughafen: lange Bahn, gutes Wetter. Frag, welches Triebwerk es ist. Die Feuerwehr stellt sich danach auf.'],{n:14,takt:48,zu:.3,ab:.2,wetter:'wolkig',skript:[n_(.3,'motor')]}),
+  H('Staatsbesuch','Ein Regierungsflug darf nirgends warten. Dummerweise kommen alle anderen zur selben Zeit.',['Flüge mit Staatsgästen haben Vorrang, sie tragen dafür einen Vermerk im Flugplan. Der Rest des Verkehrs darf trotzdem nicht darunter leiden.','Plane früh: Wer ihm in die Quere kommen könnte, bekommt jetzt schon eine andere Höhe.'],{n:15,takt:46,zu:.35,ab:.15,zeit:9,skript:[{t:.25,a:'vip'},{t:.3,a:'welle',n:3},{t:.6,a:'vip'}]}),
+  H('Die Luftwaffe übt','Ein großes Stück deines Sektors gehört heute anderen.',['Im Süden ist ein Übungsgebiet aktiv, von Flugfläche 200 bis ganz nach oben. Kampfjets fliegen dort schnell und ohne Ansage.','Niemand darf hinein. Führ die Flüge mit Kursen außen herum und danach direkt zurück auf ihre Strecke. Unter Flugfläche 190 ist alles frei.'],{n:14,takt:50,zu:.25,ab:.2,gebiete:[{name:'Übung Falke',x:-4,z:40,r:11,ug:20000,ab:.08,bis:.8}]}),
+  H('Passagier außer Kontrolle','Ein Mann wollte die Kabinentür öffnen. Jetzt ist er gefesselt, aber niemand ist ruhig.',['Solche Vorfälle gelten als Pan-Pan. Das Flugzeug ist gesund, die Crew steht unter Druck.','Frag, ob jemand verletzt ist und ob die Polizei kommen soll. Auf dem Funk hören alle mit, also bleib sachlich und nenne keine Namen.'],{n:16,takt:45,zu:.35,ab:.2,zeit:22,lesefehler:.06,skript:[n_(.3,'rand')]}),
+  H('Blindes Radar','Für ein paar Minuten zeigt dein Schirm nur noch Punkte.',['Heute wird am Sekundärradar gearbeitet. Es kann ausfallen, und dann fehlen Höhe und Tempo an jedem Flug.','Die Streifen zeigen weiter, was du freigegeben hast. Gib in dieser Zeit keine Höhe frei, von der du nicht weißt, ob sie leer ist.'],{n:15,takt:47,zu:.3,ab:.2,skript:[{t:.25,a:'radar',min:4},{t:.65,a:'radar',min:3}]}),
+  H('Asche aus dem Norden','Ein Vulkan ist ausgebrochen. Seine Wolke zieht in deinen Sektor.',['Vulkanasche sieht auf dem Radar niemand. Sie schmirgelt die Scheiben blind und kann Triebwerke stoppen, 1982 fielen an einer Boeing 747 alle vier aus.','Die Wolke liegt zwischen Flugfläche 200 und 380. Niemand fliegt hinein, auch nicht kurz. Darunter oder außen herum ist erlaubt.'],{n:16,takt:46,zu:.3,ab:.2,wetter:'wolkig',gebiete:[{name:'Vulkanasche',x:-14,z:-36,r:13,ug:20000,og:38000}],skript:[n_(.55,'motor')]}),
+  H('Flugshow in Falkenberg','Zweimal heute schließt Approach ganz, denn über dem Platz fliegt eine Kunstflugstaffel.',['Während der Vorführungen ist der Luftraum um Falkenberg bis 6000 Fuß gesperrt und Approach nimmt niemanden an. Die Zeiten stehen fest, du kannst planen.','Brems die Anflüge, bevor sie im Stapel landen: Zehn Minuten Verspätung kosten in der Luft weniger Sprit, wenn sie langsam fliegen statt zu kreisen.','Bei der ersten Pause hast du genug Platz. Bei der zweiten wird es voll.'],{n:18,takt:42,zu:.5,ab:.1,zeit:14,skript:[zu(.15,6,'Flugshow'),zu(.55,7,'Flugshow',2)]}),
+  H('Hagel über dem Sektor','Eine Gewitterfront, und sie hat Steine dabei.',['Hagelkörner von der Größe eines Golfballs zerschlagen Scheiben und verstopfen die Sonden, die das Tempo messen. Dann fliegt der Pilot ohne verlässliche Geschwindigkeit.','Du kannst helfen: Dein Radar zeigt sein Tempo über Grund. Und bei Turbulenz gibt es oft Verletzte, frag nach.'],{n:18,takt:42,zu:.3,ab:.2,wetter:'gewitter',lesefehler:.06,skript:[n_(.25,'hagel'),n_(.6,'turbulenz')]}),
+  H('Drei auf einmal','Drei Notfälle, drei verschiedene Geschichten, eine Frequenz.',['Mach eine Reihenfolge: Wer braucht dich in der nächsten Minute? Feuer und Rauch vor allem anderen, dann Druck, dann Menschen, dann Technik.','Alle übrigen Flüge brauchen nur Ordnung. Gib ihnen früh eine sichere Höhe und lass sie in Ruhe.','Und verwechsle am Telefon nicht, wer wie viele Menschen an Bord hat.'],{n:22,takt:38,zu:.3,ab:.2,lesefehler:.07,skript:[n_(.15,'medizin'),n_(.4,'rauch'),n_(.62,'druck')]}));
+KARRIERE.approach.stufen.push(
+  H('Der Stapel','Die Bahnen werden kurz gesperrt. Du lernst, wie man Flugzeuge in der Luft parkt.',['Mitten in der Schicht sperrt der Tower beide Bahnen für ein paar Minuten. Niemand kann landen.','Schick jeden Anflug in die Warteschleife über seinem Einflugpunkt: hold at ROBEL as published, expect further clearance, dazu die Uhrzeit. Wer am selben Punkt wartet, bekommt 1000 Fuß Abstand.','Geht es weiter, holst du den Untersten zuerst heraus.'],{n:6,takt:110,an:1,hilfe:1,skript:[zu(.2,5,'Bahnprüfung')]}),
+  H('Der erste Notruf','Ein Passagier braucht einen Arzt. Rolf erklärt dir jeden Schritt.',['Heute bekommst du einen medizinischen Notfall. Bestätigen, fragen, Platz machen, weitermelden.','Frag nach der Art des Notfalls, den Menschen an Bord und dem Treibstoff. Danach rufst du den Tower an, mit P. Er holt den Rettungswagen.','Der Flug bekommt den kürzesten Weg. Alle anderen warten.'],{n:7,takt:105,an:.8,hilfe:1,telefonZeit:260,skript:[n_(.25,'medizin')]}),
+  H('Vögel über der Bahn','Kurz nach dem Start trifft ein Schwarm das Triebwerk.',['Die meisten Vogelschläge passieren unter 3000 Fuß, beim Starten und Landen. Der Pilot will sofort zurück.','Er ist noch tief und voll getankt. Gib ihm eine Platzrunde ohne unnötige Kurven, steigen soll er nur, wenn er kann.','Denk an die Bahn, von der er gestartet ist: Dort liegen vielleicht Reste. Der Tower lässt sie absuchen, wenn du es ihm sagst.'],{n:8,takt:98,an:.5,skript:[n_(.3,'vogel')]}),
+  H('Kleiner und großer Bruder','Großraumjets und Turboprops im Wechsel, und jeder zieht etwas hinter sich her.',['Jeder Flügel hinterlässt zwei Wirbel, und je schwerer das Flugzeug, desto stärker. Sie sinken langsam ab und treiben mit dem Wind.','Deshalb gilt hinter einem Heavy mehr Abstand: fünf Meilen, für einen zweiten Heavy vier. Ein H am Datenblock verrät ihn.','Am meisten Platz sparst du, wenn mehrere Schwere hintereinander landen.'],{n:10,takt:86,an:.85,mix:1,schwer:.5}),
+  H('Drohne am Zaun','Jemand lässt eine Drohne steigen. Der Tower macht sofort dicht, und niemand weiß, wie lange.',['2018 stand der Flughafen Gatwick wegen Drohnensichtungen über einen Tag lang still. Seitdem sperrt jeder Platz lieber zu früh.','Die Uhrzeit, die du den Piloten gibst, ist nur eine Schätzung. Verschiebt sie sich, musst du jedem eine neue geben, bevor er fragt.','Achte auf die, die schon lange kreisen. Minimum Fuel heißt: als Nächster dran.'],{n:10,takt:84,an:.85,wetter:'wolkig',skript:[zu(.2,5,'Drohne am Zaun',4)]}),
+  H('Fahrwerk klemmt','Drei grüne Lampen sollten leuchten. Es sind nur zwei.',['Das ist selten eine schnelle Sache. Die Crew liest Checklisten, versucht es mit Schwerkraft und verbrennt Treibstoff, damit das Flugzeug leichter wird.','Frag, welches Rad es ist. Die Feuerwehr stellt sich auf die Seite, auf die es kippen könnte.','Rechne damit, dass die Bahn nach der Landung eine Weile zu ist.'],{n:10,takt:86,an:.7,skript:[n_(.25,'fahrwerk'),zu(.62,4,'Bergung auf der Bahn')]}),
+  H('Jemand hat sich verflogen','Ein kleines Flugzeug taucht mitten im Endanflug auf und redet mit niemandem.',['Im Osten deines Bereichs fliegen an schönen Tagen viele Privatpiloten. Manchmal verirrt sich einer zu dir.','Solange er schweigt, führst du alle um ihn herum. Meldet er sich, gib ihm einen Kurs nach Waldorf und bestätige ihm, dass er richtig fliegt. Ruhig, langsam, einfach.'],{n:9,takt:90,an:.75,zeit:16,skript:[{t:.2,a:'irr'},{t:.6,a:'irr'}]}),
+  H('Minuten zählen','Einer hat zu lange gewartet, und sein Tank ist fast leer.',['Minimum Fuel heißt: Ich habe genug, aber keinen Umweg mehr übrig. Das ist noch kein Notfall. Mayday Fuel heißt: Ich lande mit weniger als der letzten Reserve.','Lass dir Minuten sagen, keine Liter. Mit Minuten kannst du rechnen: Zehn Minuten sind bei 210 Knoten 35 Meilen.','Ein zweiter Anflug ist für ihn nicht möglich. Die Bahn muss frei sein.'],{n:11,takt:80,an:.8,wetter:'wolkig',skript:[zu(.12,4,'Gegenstand auf der Bahn'),n_(.45,'sprit')]}),
+  H('Strom weg','Beide Generatoren sind aus. Die Batterie hält eine halbe Stunde, der Funk vielleicht kürzer.',['Ohne Strom fällt alles nacheinander aus: Bildschirme, Transponder, Funk. Sag ihm das Wichtigste sofort und in einem Spruch.','Gib ihm gleich Kurs, Höhe und Bahn für den ganzen Anflug. Verstummt er, weiß er trotzdem, wie es weitergeht.'],{n:11,takt:82,an:.7,zeit:21,skript:[n_(.25,'elektrik'),{t:.55,a:'funk'}]}),
+  H('Generalprobe','Die Kunstflugstaffel übt südlich des Platzes. Fünf Meilen Umkreis gehören nur ihr.',['Morgen ist Flugshow. Heute übt die Staffel Comet in einem eigenen Gebiet südwestlich des Platzes, vom Boden bis 7000 Fuß.','Solche Gebiete werden rund drei Monate vorher beantragt und als NOTAM veröffentlicht. In der Luft verlässt sich die Staffel darauf, dass niemand hineinfliegt. Sie schaut nur auf ihren Anführer.','Abflüge nach Süden musst du außen herum oder über 8000 Fuß führen.'],{n:11,takt:80,an:.6,gebiete:[{name:'Probe Comet',x:-5,z:27,r:5.5,og:7000,ab:.06,bis:.85}]}),
+  H('Das Flugshow-Wochenende','Zwei Vorführungen direkt über dem Platz, dazwischen wollen alle landen.',['Während einer Vorführung ist der Platz zu. Das sind keine Überraschungen, der Plan steht: eine am Anfang, eine in der zweiten Hälfte.','Bau vor jeder Pause eine Lücke in die Perlenkette. Der letzte Anflug muss am Boden sein, bevor die Staffel kommt.','Nach der Pause zählt Tempo: Hol den Stapel sauber von unten ab und halte die Abstände klein, aber nie unter drei Meilen.'],{n:13,takt:72,an:.8,zeit:14,mix:1,skript:[zu(.18,5,'Flugvorführung'),zu(.56,5,'Flugvorführung')],gebiete:[{name:'Zuschauer und Startplatz',x:-12,z:-9,r:4,og:5000}]}),
+  H('Ein Zettel in der Toilette','Die Crew hat eine Drohung gefunden. Wahrscheinlich ist es nichts. Wahrscheinlich.',['Fast alle Bombendrohungen sind falscher Alarm. Behandelt wird trotzdem jede wie eine echte.','Das Flugzeug landet so bald wie möglich und rollt auf einen Platz weit weg vom Terminal. Informiere den Tower, er holt Polizei und Feuerwehr.','Sag auf dem Funk so wenig wie möglich. Passagiere und Zeitungen hören mit.'],{n:13,takt:74,an:.75,lesefehler:.06,skript:[n_(.28,'bombe')]}),
+  H('Feuer','Die Warnung geht nicht aus. Jetzt zählt jede Sekunde.',['Brennt ein Triebwerk weiter, hat die Crew vielleicht eine Viertelstunde. Nichts ist jetzt wichtiger als eine kurze Strecke zur Bahn.','Räum den Anflug komplett frei. Lass alle anderen steigen und weiterfliegen, statt sie zu drehen.','Kurze Sätze, keine unnötigen Fragen. Menschen an Bord und Treibstoff brauchst du trotzdem für die Feuerwehr.'],{n:14,takt:70,an:.75,mix:1,skript:[n_(.3,'feuer'),zu(.55,5,'Löscharbeiten')]}),
+  H('Der längste Tag','Gewitter, eine gesperrte Bahn, zwei Notrufe. Alles, was du gelernt hast.',['Die Front steht im Anflug, und der Tower muss zwischendurch schließen. Dazu kommen mindestens zwei, denen es nicht gut geht.','Halte immer eine Etage frei, falls einer durchstarten muss. Und wenn es zu viel wird: erst den Notfall, dann die Staffelung, dann alles andere.'],{n:16,takt:66,an:.75,mix:1,wetter:'gewitter',lesefehler:.07,skript:[zu(.2,5,'Blitzschlag an der Befeuerung'),n_(.42,'hydraulik'),n_(.68,'medizin')]}));
+KARRIERE.ground.stufen.push(
+  H('Immer nur einer','Starts, Landungen und ein Wagen, der auch noch auf die Bahn will.',['Die Staffelung am Tower ist einfach: Auf einer Bahn ist immer nur einer. Schwer ist, vorher zu wissen, wann sie frei wird.','Vier Meilen vor der Schwelle ist die Grenze. Ist der nächste Anflug näher, wartet der Start.','Heute wollen auch Kontrollwagen auf die Bahn. Such ihnen mit G eine Lücke.'],{n:9,takt:66,an:.5,tower:1,hilfe:1,skript:[{t:.25,a:'kontrolle'},{t:.6,a:'kontrolle'}]}),
+  H('Blaulicht am Stand','Im Anflug ist ein Passagier in Not. Der Rettungswagen kommt nur, wenn du ihn rufst.',['Approach kündigt dir Notfälle an, aber die Einzelheiten hörst du vom Piloten selbst. Frag ihn im Endanflug: Was ist passiert, wie viele Menschen, wie viel Treibstoff?','Dann greifst du zum Telefon: erst der Rettungsdienst, dann die Feuerwache. Ihre Sanitäter sind meist schneller am Flugzeug als der Wagen aus der Stadt.','Nach der Landung bekommt er den kürzesten Weg zum Stand.'],{n:9,takt:68,an:.5,tower:1,hilfe:1,telefonZeit:210,skript:[n_(.3,'medizin')]}),
+  H('Gummi auf dem Asphalt','Jede Landung hinterlässt Reifenabrieb. Heute wird er entfernt, erst auf der einen Bahn, dann auf der anderen.',['Der schwarze Belag macht die Bahn bei Regen glatt. Spezialfahrzeuge waschen ihn mit Hochdruck ab, dafür ist die Bahn einige Minuten gesperrt.','Zuerst ist 27 links dran, später 27 rechts. In der Zeit läuft alles über die andere Bahn. Schick die Abflüge rechtzeitig dorthin, bevor sie vor einer gesperrten Bahn stehen.'],{n:11,takt:62,an:.45,tower:1,skript:[{t:.12,a:'zu',min:5,grund:'Reinigung',bahn:'27L'},{t:.58,a:'zu',min:4,grund:'Reinigung',bahn:'27R'}]}),
+  H('Ein Triebwerk schweigt','Der Anflug kommt mit einem Triebwerk. Die Feuerwehr will an der Bahn stehen, bevor er da ist.',['Mit einem Triebwerk ist ein Durchstarten möglich, aber niemand möchte es ausprobieren. Halte die Bahn frei, lange bevor er sie braucht.','Sag der Feuerwache, welches Triebwerk es ist, wie viele Menschen an Bord sind und wie viel Treibstoff. Danach richten sie sich auf.','Und sag dem Piloten, dass sie bereitstehen. Das hilft mehr, als man denkt.'],{n:11,takt:60,an:.5,tower:1,cross:.15,zeit:17,skript:[n_(.3,'motor')]}),
+  H('Reifenteile','Beim Start ist etwas geplatzt. Die Teile liegen noch auf der Bahn.',['Im Jahr 2000 reichte ein Metallstreifen auf der Bahn, um die Concorde in Paris zum Absturz zu bringen. Trümmer auf der Bahn sind nie eine Kleinigkeit.','Nach einem Reifenplatzer wird die Startbahn sofort gesperrt und abgesucht. Der Flug selbst kommt später zurück und rollt langsam von der Bahn.'],{n:12,takt:58,an:.5,tower:1,skript:[{t:.18,a:'zu',min:4,grund:'Trümmersuche',bahn:'27L'},n_(.42,'reifen')]}),
+  H('Drohnenalarm','Ein Pilot hat über dem Zaun etwas gesehen. Du sperrst den ganzen Platz.',['Eine Drohne von zwei Kilo zerschlägt eine Cockpitscheibe. Wird eine gesehen, geht nichts mehr hinaus und nichts herein.','Wer schon kurz vor der Landung ist, darf landen. Alle anderen starten durch. Sag denen am Boden ehrlich, dass du noch nicht weißt, wie lange es dauert.','Danach wollen alle auf einmal. Fang mit denen an, die am längsten warten.'],{n:12,takt:56,an:.45,tower:1,cross:.1,skript:[zu(.25,4,'Drohne',2)]}),
+  H('Roter Teppich','Ein Regierungsflug landet, und er darf nirgends stehen bleiben.',['Staatsgäste bringen Polizei, Kameras und einen engen Zeitplan mit. Ihr Flugzeug hält nirgends an, weder vor einer Bahn noch auf dem Rollweg.','Schau voraus, wer ihm entgegenkommt, und halte den an, nicht ihn.'],{n:13,takt:54,an:.5,tower:1,cross:.2,zeit:11,skript:[{t:.2,a:'vip'},{t:.55,a:'vip'}]}),
+  H('Probe der Staffel','Fünf Jets, ein leerer Himmel, drei Minuten. Du gibst die Vorführung frei.',['Vor der großen Show probt die Staffel Comet über dem Platz. Sie meldet sich fünf Meilen im Westen und kreist dort, bis du fertig bist.','Mach den Platz leer: beide Bahnen, den Endanflug bis sechs Meilen, und niemand darf gerade gestartet sein. Dann: Comet one, cleared for display.','Steh auf und schau aus dem Fenster. Das hast du dir verdient. Aber lass niemanden auf die Bahn.'],{n:9,takt:66,an:.45,tower:1,zeit:16,hilfe:1,skript:[{t:.3,a:'show',frist:330}]}),
+  H('Nicht verriegelt','Das rechte Fahrwerk hält vielleicht. Vielleicht auch nicht.',['Bei einem Fahrwerksproblem bereitet die Crew alle auf eine harte Landung vor. Die Feuerwehr wartet auf der Seite, auf die das Flugzeug kippen könnte. Frag also, welches Rad.','Nach der Landung bleibt die Bahn zu, bis ein Schlepper da ist. Plane alles andere auf der zweiten Bahn.'],{n:13,takt:54,an:.5,tower:1,zeit:18.3,wetter:'wolkig',skript:[n_(.25,'fahrwerk'),{t:.52,a:'zu',min:4,grund:'Bergung',bahn:'27R'}]}),
+  H('Feuer im Endanflug','Ein brennendes Triebwerk, zweihundert Menschen, zwölf Meilen.',['Für ein Feuer hat ein Flughafen klare Vorgaben: Das erste Löschfahrzeug muss in drei Minuten an jeder Stelle der Bahn sein. Das schaffen sie nur, wenn du früh anrufst.','Rechne damit, dass auf der Bahn evakuiert wird. Dann laufen Menschen über den Asphalt, und dort bewegt sich nichts anderes mehr.'],{n:14,takt:52,an:.5,tower:1,cross:.15,zeit:20,skript:[n_(.28,'feuer'),{t:.5,a:'zu',min:5,grund:'Evakuierung',bahn:'27R'}]}),
+  H('Tag der offenen Tür','Zehntausend Zuschauer am Zaun, zwei Vorführungen und trotzdem Linienverkehr.',['Flugshows an einem laufenden Flughafen leben vom Zeitplan. Jede Vorführung hat ein festes Fenster. Verpasst du es, landet die Staffel ohne Auftritt.','Halte die Abflüge rechtzeitig am Stand, statt sie am Rollhalt Sprit verbrennen zu lassen. Und gib die Staffel erst frei, wenn der letzte Anflug die Bahn verlassen hat.','Der Display Director am Boden achtet auf Abstand zu den Zuschauern. Auf den Verkehr achtest du.'],{n:14,takt:52,an:.5,tower:1,cross:.1,zeit:14,skript:[{t:.2,a:'show',frist:300},{t:.62,a:'show',frist:270}]}),
+  H('Mayday im Programm','Die Staffel fliegt gerade ihren Looping, da kommt ein Notruf herein.',['Jede Vorführung lässt sich in Sekunden abbrechen. Dafür gibt es ein festes Wort, das alle kennen. Hier sagst du: Comet one, stop the display.','Die Staffel räumt den Platz in einer Viertelminute. Danach gehört die Bahn dem Notfall.','Frag ihn, was los ist, ruf die Retter, und bring ihn herunter.'],{n:13,takt:54,an:.45,tower:1,zeit:15,skript:[{t:.22,a:'show',frist:300},{t:.3,a:'notshow',art:'rauch'}]}),
+  H('Das große Finale','Zwei Vorführungen, ein Staatsgast, ein Notfall und volle Bahnen.',['Der letzte Tag der Show. Alle wollen dabei sein, und alle wollen danach nach Hause.','Du kennst jeden einzelnen Teil davon. Heute kommen sie nur in der falschen Reihenfolge.'],{n:20,takt:44,an:.5,tower:1,cross:.15,zeit:17,wetter:'wolkig',lesefehler:.06,skript:[{t:.12,a:'show',frist:280},{t:.38,a:'vip'},n_(.5,'crew'),{t:.68,a:'show',frist:280}]}),
+  H('Regierungsflug am Rollhalt','Nur Ground, aber mit Kameras: Der Staatsgast reist ab.',['Der Tower wartet schon auf ihn. Du bringst ihn vom Stand zum Rollhalt, ohne dass er ein einziges Mal bremst.','Schau dir seinen Weg an, bevor du ihn losschickst, und halte Entgegenkommende früh an.'],{n:12,takt:50,an:.5,zeit:10,skript:[{t:.2,a:'vip'},{t:.6,a:'vip'},{t:.4,a:'qnh'}]}),
+  H('Tief über Falkenberg','Der Luftdruck fällt schneller, als du reden kannst.',['Ein Sturmtief zieht durch. Das QNH ändert sich heute mehrmals, und jeder, der rollt oder gleich startet, braucht den neuen Wert.','Ein Hektopascal macht rund 28 Fuß am Höhenmesser. Das klingt wenig. Im Nebel, kurz vor der Bahn, ist es viel.'],{n:13,takt:48,an:.45,zeit:7,wetter:'regen',skript:[{t:.18,a:'qnh'},{t:.4,a:'qnh'},{t:.6,a:'qnh'},{t:.8,a:'qnh'}]}));
+// Schichtlänge in Sekunden, sobald man kein Azubi mehr ist: Dann endet die Schicht nach der Uhr und nicht mit dem letzten Flug
+export const schichtDauer=(r,o)=>{const eine=r==='approach'&&o.platz&&['dresden','berlin','london','dubai','newyork'].includes(o.platz)?1.2:1;const pause=(o.skript||[]).reduce((a,e)=>a+(e.a==='zu'&&!e.bahn?(e.min+(e.mehr||0))*1.1:e.a==='show'?4:0),0);return Math.max(10,Math.min(o.k?24:20,Math.round((o.n*o.takt*eine+150)/60))+(o.th?Math.round(pause+(pause&&r==='approach'?5:0)):0))*60};
+// So lange lief der Verkehr schon, bevor man die Frequenz übernimmt
+export const VORLAUF={ground:170,approach:420,center:840};
+// ---------- Ausweichflughäfen ----------
+// Richtung vom eigenen Flughafen in Grad, Entfernung in Seemeilen, längste Bahn in Metern, Krankenhaus in der Nähe. Werte gerundet
+const A_=(id,en,de,kurs,nm,len,klinik)=>({id,n:{en,de},w:en.toLowerCase(),kurs,nm,len,klinik});
+export const AUSWEICH={falkenberg:[A_('neustadt','Neustadt','Neustadt',305,74,3300,1),A_('steinberg','Steinberg','Steinberg',70,96,3800,1),A_('waldorf','Waldorf','Waldorf',175,82,2100,0)],
+ leipzig:[A_('dresden','Dresden','Dresden',105,54,2850,1),A_('berlin','Berlin','Berlin',30,79,4000,1),A_('erfurt','Erfurt','Erfurt',245,55,2600,1)],
+ dresden:[A_('leipzig','Leipzig','Leipzig',285,54,3600,1),A_('berlin','Berlin','Berlin',345,75,4000,1),A_('prague','Prague','Prag',165,65,3700,1)],
+ berlin:[A_('leipzig','Leipzig','Leipzig',210,79,3600,1),A_('dresden','Dresden','Dresden',165,75,2850,1),A_('hamburg','Hamburg','Hamburg',305,140,3650,1)],
+ frankfurt:[A_('cologne','Cologne','Köln',310,74,3800,1),A_('stuttgart','Stuttgart','Stuttgart',165,85,3350,1),A_('nuremberg','Nuremberg','Nürnberg',110,102,2700,1)],
+ muenchen:[A_('nuremberg','Nuremberg','Nürnberg',340,74,2700,1),A_('salzburg','Salzburg','Salzburg',125,62,2750,1),A_('stuttgart','Stuttgart','Stuttgart',285,102,3350,1)],
+ newyork:[A_('newark','Newark','Newark',290,18,3350,1),A_('philadelphia','Philadelphia','Philadelphia',240,82,3650,1),A_('boston','Boston','Boston',50,162,3070,1)],
+ losangeles:[A_('ontario','Ontario','Ontario',80,41,3700,1),A_('sandiego','San Diego','San Diego',130,95,2850,1),A_('lasvegas','Las Vegas','Las Vegas',45,205,4400,1)],
+ london:[A_('gatwick','Gatwick','Gatwick',140,22,3300,1),A_('birmingham','Birmingham','Birmingham',320,80,3050,1),A_('bristol','Bristol','Bristol',265,86,2000,1)],
+ paris:[A_('orly','Orly','Orly',200,19,3650,1),A_('lille','Lille','Lille',10,92,2800,1),A_('brussels','Brussels','Brüssel',30,136,3600,1)],
+ dubai:[A_('sharjah','Sharjah','Schardscha',55,11,4050,1),A_('abudhabi','Abu Dhabi','Abu Dhabi',225,62,4100,1),A_('muscat','Muscat','Maskat',115,187,4000,1)],
+ tokio:[A_('narita','Narita','Narita',65,33,4000,1),A_('nagoya','Nagoya','Nagoya',255,140,3500,1),A_('sendai','Sendai','Sendai',15,165,3000,1)]};
+// Reiseziele, nach denen man die Piloten fragen kann
+export const STADT=[['Lisbon','Lissabon'],['Oslo','Oslo'],['Vienna','Wien'],['Dublin','Dublin'],['Athens','Athen'],['Madrid','Madrid'],['Prague','Prag'],['Helsinki','Helsinki'],['Zurich','Zürich'],['Warsaw','Warschau'],['Milan','Mailand'],['Copenhagen','Kopenhagen']];
+// Alle möglichen Ziele rund um den eigenen Flughafen, der eigene zuerst
+export const orte=()=>[{id:'heim',heim:1,n:PLATZ.ruf,w:PLATZ.ruf.en.toLowerCase(),kurs:0,nm:0,len:Math.max(...Object.values(BAHN).filter(b=>b.an).map(b=>Math.round((b.x0-b.x1)/50)*50)),klinik:1},...(AUSWEICH[PLATZ.id]||[])];
+export const RANG=[[0,'Ohne'],[4,'Bronze I'],[10,'Bronze II'],[18,'Bronze III'],[28,'Silber I'],[40,'Silber II'],[54,'Silber III'],[68,'Gold I'],[90,'Gold II'],[115,'Gold III'],[140,'Platin'],[165,'Diamant I'],[190,'Diamant II'],[215,'Diamant III'],[240,'Meister'],[280,'Großmeister'],[330,'Legende']];
+
+platzSetzen(null);

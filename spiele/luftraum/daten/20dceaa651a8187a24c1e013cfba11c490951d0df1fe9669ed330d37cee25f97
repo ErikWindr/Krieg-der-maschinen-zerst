@@ -1,0 +1,32 @@
+// Kunstflugstaffel Comet: fünf Jets fliegen eine feste Vorführung über der Nordbahn, mit Rauch. Die Bahn jedes Jets wird einmal vorausberechnet
+import {THREE} from './kern.js';import {Flugzeug} from './flugzeug.js';
+const DT=.1,V0=125,D=Math.PI/180;
+// Programm: gerade, Looping, Rolle und Kurve. Kurven im Flachen, damit die Staffel über der Bahn bleibt
+const PROG=[['g',23,1],['loop',330],['g',6,1],['kurve',45,600,0],['kurve',-225,600,0],['g',6,1],['rolle',7,2],['g',5,1],['kurve',45,600,0],['kurve',-225,600,0],['g',13.5,1]];
+// Plätze in der Keilformation, im Körper des Führenden: rechts, oben, hinten
+const PLATZ_=[[0,0,0],[-15,-2,15],[15,-2,15],[-30,-4,30],[30,-4,30]];
+let B=null;const ach=(x,y,z)=>new THREE.Vector3(x,y,z),X=ach(1,0,0),Z=ach(0,0,-1),Y=ach(0,1,0);
+function bauen(){const p=ach(-2900,140,-1050),q=new THREE.Quaternion(),L=[],r=new THREE.Quaternion(),v=ach(0,0,0);let h=90,bank=0;const lage=(ro,ni=0)=>{q.setFromAxisAngle(Y,-h*D).multiply(r.setFromAxisAngle(X,ni*D)).multiply(r.setFromAxisAngle(Z,ro*D))},vor=(f=V0)=>p.add(v.set(Math.sin(h*D),0,-Math.cos(h*D)).multiplyScalar(f*DT)),rein=rauch=>L.push([p.clone(),q.clone(),rauch]),neig=z=>bank+=(z-bank)*.09;
+  const schritt=(p,q,n,ro,g,f=V0)=>{q.multiply(r.setFromAxisAngle(Z,ro*DT*D)).multiply(r.setFromAxisAngle(X,n*DT*D)).multiply(r.setFromAxisAngle(Y,g*DT*D)).normalize();p.add(v.copy(Z).applyQuaternion(q).multiplyScalar(f*DT))};
+  for(const [art,a1,a2,a3] of PROG){if(art==='g')for(let t=0;t<a1;t+=DT){vor();lage(neig(0));rein(a2)}
+    else if(art==='rolle')for(let t=0;t<a1;t+=DT){vor();lage(t/a1*360*a2);rein(1)}
+    else if(art==='loop'){const c=p.clone(),n=Math.round(2*Math.PI*a1/V0/DT);for(let i=1;i<=n;i++){const w=i/n*2*Math.PI;p.copy(c).add(v.set(Math.sin(h*D)*Math.sin(w)*a1,(1-Math.cos(w))*a1,-Math.cos(h*D)*Math.sin(w)*a1));lage(0,w/D);rein(1)}}
+    else{const n=Math.abs(a1)*D*a2/V0/DT;for(let i=0;i<n;i++){h+=a1/n;vor();lage(neig(Math.sign(a1)*62));rein(a3)}}}
+  lage(0);
+  // Am Ende ziehen alle senkrecht hoch und fliegen sternförmig auseinander
+  const E=PLATZ_.map((o,i)=>{const a=p.clone().add(ach(...o).applyQuaternion(q)),b=q.clone(),l=[];for(let t=0;t<30;t+=DT){if(t<4.4)schritt(a,b,20,0,0);else if(t<7)schritt(a,b,0,i*72/2.6,0);else if(t<13.5)schritt(a,b,13,0,0);else if(t<15.5)schritt(a,b,0,90,0);else schritt(a,b,0,0,0);if(a.y<120)a.y=120;l.push([a.clone(),b.clone(),t<15?1:0])}return l});B={L,E,ende:(L.length+E[0].length)*DT}}
+let sz=null,F=[],rauch=null,RN=5*1100,ri=0,rp,rc,ra,rt=0;
+export function showStart(scene){sz=scene}
+window.SHOWF=()=>F;
+export const showDauer=()=>{if(!B)bauen();return B.ende};
+function rauchBauen(){const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'#ffffffcc');g.addColorStop(.5,'#ffffff55');g.addColorStop(1,'#ffffff00');x.fillStyle=g;x.fillRect(0,0,64,64);const t=new THREE.CanvasTexture(c),G=new THREE.BufferGeometry();rp=new Float32Array(RN*3).fill(-9e4);rc=new Float32Array(RN*4);ra=new Float32Array(RN).fill(99);G.setAttribute('position',new THREE.BufferAttribute(rp,3));G.setAttribute('color',new THREE.BufferAttribute(rc,4));rauch=new THREE.Points(G,new THREE.PointsMaterial({size:36,map:t,vertexColors:true,transparent:true,depthWrite:false,sizeAttenuation:true}));rauch.frustumCulled=false;rauch.renderOrder=5;sz.add(rauch)}
+const FARBE=[[1,1,1],[1,.32,.3],[.35,.6,1],[1,.32,.3],[.35,.6,1]];
+const _p=ach(0,0,0),_o=ach(0,0,0);
+function setzen(m,p,q,f){m.g.visible=true;m.g.position.copy(p);m.g.rotation.set(0,0,0);m.k.quaternion.copy(q);m.k.position.y=0;m.ao.visible=false;m.werk.visible=false;for(const n of m.fan)n.rotation.z+=.6;m.g.updateMatrixWorld(true)}
+export function showBild(s,dt,fov=64){if(rauch)rauch.material.size=(13+17*Math.min(1,fov/64))/Math.tan(fov/2*D);const q=s.show;if(!q){if(F.length&&F[0].g.visible||rauch?.visible)nachher(dt);return}if(!sz)return;if(!B)bauen();if(!F.length)for(let i=0;i<5;i++){const m=new Flugzeug('JETT','KOM');m.k.rotation.order='XYZ';sz.add(m.g);F.push(m)}if(!rauch)rauchBauen();rauch.visible=true;
+  const f=q.f;if(q.ph==='wartet'){const h=-f.hdg*D;_q.setFromAxisAngle(Y,h).multiply(_r.setFromAxisAngle(Z,24*D));F.forEach((m,i)=>{_o.set(...PLATZ_[i]).applyQuaternion(_q);_p.set(f.x,f.alt*.3048,f.z).add(_o);setzen(m,_p,_q)});rauchTakt(dt);return}
+  const t=s.t-q.t0,i=Math.floor(t/DT),n=B.L.length,stopp=q.ph==='stopp';F.forEach((m,k)=>{let P,Q,R_;if(i<n){const e=B.L[Math.max(0,i)],e2=B.L[Math.min(n-1,i+1)],u=t/DT-i;_o.set(...PLATZ_[k]).applyQuaternion(e[1]);P=_p.lerpVectors(e[0],e2[0],u).add(_o);Q=_q.slerpQuaternions(e[1],e2[1],u);R_=e[2]}else{const l=B.E[k],e=l[Math.min(l.length-1,i-n)];P=_p.copy(e[0]);Q=_q.copy(e[1]);R_=e[2]}if(stopp){/* Abbruch: aus dem Programm heraus nach Westen wegsteigen */if(!q.ab)q.ab={t:s.t,l:F.map(m=>[m.g.position.clone(),m.k.quaternion.clone()])};const a=q.ab.l[k],w=s.t-q.ab.t,z=_r.setFromAxisAngle(Y,90*D).multiply(_r2.setFromAxisAngle(X,8*D));Q=_q.slerpQuaternions(a[1],z,Math.min(1,w/4));a[0].add(_o.copy(Z).applyQuaternion(Q).multiplyScalar(150*dt));if(a[0].y<120)a[0].y=120;P=_p.copy(a[0]);R_=0}setzen(m,P,Q);if(!R_||!m.lz)m.lz=R_?P.clone():null;else{const d=m.lz.distanceTo(P),n=Math.min(14,Math.floor(d/3.6));for(let j=1;j<=n;j++){_o.copy(m.lz).lerp(P,j/n);ri=(ri+1)%RN;rp.set([_o.x+Math.random(),_o.y+Math.random(),_o.z+Math.random()],ri*3);rc.set([...FARBE[k],.75],ri*4);ra[ri]=0}if(n)m.lz.copy(P)}});rauchTakt(dt)}
+const _q=new THREE.Quaternion(),_r=new THREE.Quaternion(),_r2=new THREE.Quaternion();
+function rauchTakt(dt){if(!rauch)return;let da=false;for(let i=0;i<RN;i++){if(ra[i]>20)continue;ra[i]+=dt;da=true;rc[i*4+3]=Math.max(0,.75*(1-ra[i]/20));rp[i*3]+=1.6*dt;rp[i*3+1]-=.25*dt}if(da){rauch.geometry.attributes.position.needsUpdate=true;rauch.geometry.attributes.color.needsUpdate=true}return da}
+function nachher(dt){for(const m of F)if(m.g.visible){m.g.position.x-=150*dt;m.g.position.y+=18*dt;if(m.g.position.x<-14000)m.g.visible=false}if(!rauchTakt(dt)&&rauch)rauch.visible=false}
+export function showWeg(){for(const m of F){m.g.visible=false;m.lz=null}if(rauch){ra.fill(99);rp.fill(-9e4);rauch.geometry.attributes.position.needsUpdate=true;rauch.visible=false}}
