@@ -31,7 +31,7 @@ import {punkte} from './wegpunkte.js';
 const p=(x,n)=>[x*NM,-n*NM];   // Seemeilen nach Osten und Norden
 // Anflugbereich: vier Einflugpunkte, vier Ausflugpunkte
 const LAGE={NO:p(30,24),NW:p(-26,26),SO:p(28,-26),SW:p(-27,-24),aN:p(2,38),aW:p(-38,2),aS:p(0,-38),aO:p(38,3),hN:p(12,8),hS:p(12,-9),W1:p(-78,34),W2:p(-80,-12),S1:p(-44,-62),S2:p(28,-62),O1:p(86,2),O2:p(72,48),N:p(-14,61),kO:p(18,22),kW:p(-20,-14)};
-export const APP={radius:42,ein:{},aus:{},hilf:{}};
+export const APP={radius:42,ein:{},aus:{},hilf:{},star:{}};
 // Streckensektor: Die Form bleibt, die Namen der Punkte kommen vom Flughafen
 export const CTR={poly:[[-78,52],[10,64],[82,46],[88,-18],[58,-60],[-20,-64],[-80,-40]].map(([x,n])=>p(x,n)),fix:{},rand:[],strecken:[],zufluss:[],sektor:{}};
 // Die Wegpunkte des Platzes nach ihrer Aufgabe: NO ist der Einflugpunkt im Nordosten und so weiter
@@ -44,7 +44,7 @@ export const FREQ={};
 export const BAHN={},KNOTEN={},KANTEN=[],STAND={};
 function falkenberg(){const E=KANTEN,K=[];for(const [n,g,z] of[['27R','09L',-640],['27L','09R',640]])BAHN[n]={n,geg:g,z,x0:1800,xs:1800,x1:-1800,b:60,an:true,ab:true,raus:[],auf:[]};
 const k=(n,x,z,o)=>{KNOTEN[n]={n,x,z,...o};K.push(n)},e=(a,b,w)=>E.push([a,b,w]);
-const XV=[-1750,-1100,-900,-500,-300,100,300,500,900,1200,1750];
+const XV=[-1750,-1100,-900,-500,-300,-100,100,300,500,900,1100,1200,1750];
 for(const s of[-1,1]){const N=s<0?'N':'S',A=s<0?'A':'B',C=s<0?'C':'D',R=s<0?'27R':'27L';
   // Parallelrollweg A oder B, Vorfeldrollweg C oder D
   XV.forEach((x,i)=>{k(A+x,x,s*440);if(i)e(A+XV[i-1],A+x,A)});
@@ -53,8 +53,8 @@ for(const s of[-1,1]){const N=s<0?'N':'S',A=s<0?'A':'B',C=s<0?'C':'D',R=s<0?'27R
   for(const x of[-900,-500,500,900])e(A+x,C+x,x===-900?'M':x===900?'N':x<0?'E':'F');
   for(let i=0;i<10;i++){const x=-405+i*90,nr=(s<0?101:201)+i,gross=i===2||i===7;k('S'+nr,x,s*125,{stand:nr});STAND[nr]={nr,x,z:s*125,h:s<0?180:0,lane:C+x,gross,seite:N};e('S'+nr,C+x,'')}
   // Bahnverbindungen: 1 = volle Länge, 2 = Einmündung, 3 bis 5 Schnellabrollwege, 6 = Bahnende
-  const v=[[1,1750,1750,1],[2,1200,1200,1],[3,100,300,0],[4,-500,-300,0],[5,-1100,-900,0],[6,-1750,-1750,1]];
-  for(const [nr,xt,xr,g] of v){const h='H'+A+nr,r='R'+A+nr,f=g?.0:.42;k(h,xt+(xr-xt)*f,s*(g?535:524),{halt:R,rw:A+nr});k(r,xr,s*640,{bahn:R,zone:R,rw:A+nr});e(A+xt,h,A+nr);e(h,r,A+nr);if(nr>2)BAHN[R].raus.push({x:xr,h,w:A+xt,p:[],rw:A+nr,v:nr<6?13:7});if(nr===1)BAHN[R].auf.push({x:xr,h,p:[]})}}
+  const v=[[1,1750,1750,1],[2,1200,1200,1],[3,100,300,0],[4,-500,-300,0],[5,-1100,-900,0],[6,-1750,-1750,1],[7,-100,-300,0],[8,500,300,0],[9,1100,900,0]];/* 7 bis 9 sind die Schnellabrollwege der Gegenrichtung */
+  for(const [nr,xt,xr,g] of v){const h='H'+A+nr,r='R'+A+nr,f=g?.0:.42;k(h,xt+(xr-xt)*f,s*(g?535:524),{halt:R,rw:A+nr});k(r,xr,s*640,{bahn:R,zone:R,rw:A+nr});e(A+xt,h,A+nr);e(h,r,A+nr);{const q={x:xr,h,w:A+xt,p:[],rw:A+nr,v:nr>2&&nr!==6?13:7};if(nr>2&&nr<7)BAHN[R].raus.push(q);(BAHN[R].raus2=BAHN[R].raus2||[]);if(nr<3||nr>6)BAHN[R].raus2.push(q);if(nr===6)BAHN[R].auf2=[q]}if(nr===1)BAHN[R].auf.push({x:xr,h,p:[]})}}
 // Verbindung Nord-Süd
 e('C-900','D-900','M');e('C900','D900','N');
 // Frachtvorfeld nördlich der Nordbahn: nur über die Bahn erreichbar
@@ -73,7 +73,24 @@ export function platzSetzen(J){for(const o of[PLATZ,BAHN,KNOTEN,STAND])for(const
   if(!J)falkenberg();else{const N=J.knoten.map((_,i)=>'k'+i);for(const s of[...J.staende,...J.rest])N[s[1]]='S'+s[0];J.knoten.forEach(([x,z,b,h],i)=>{const o=KNOTEN[N[i]]={n:N[i],x,z};if(b){if(h)o.halt=b;else o.zone=b}});for(const [a,b,w] of J.kanten)KANTEN.push([N[a],N[b],w]);
     J.staende.forEach(([nr,i,l,h,g,f,b])=>{const o=KNOTEN[N[i]];o.stand=nr;STAND[nr]={nr,x:o.x,z:o.z,h,lane:N[l],gross:g,fracht:f||undefined,br:!!b}});J.rest.forEach(([nr,i])=>{KNOTEN[N[i]].stand=nr});
     for(const b of J.bahnen){const V=e=>({...e,h:N[e.h],...(e.w!==undefined?{w:N[e.w]}:{})});BAHN[b.n]={...b,raus:b.raus.map(V),auf:b.auf.map(V)};for(const e of b.raus){const h=KNOTEN[N[e.h]];h.rw=h.rw||e.rw||''}}}
-  const w=new Set();for(const [,,n] of KANTEN)if(n&&!/\d/.test(n))for(const c of n)w.add(c);PLATZ.wege=[...w];for(const f of nachher)f()}
+  const w=new Set();for(const [,,n] of KANTEN)if(n&&!/\d/.test(n))for(const c of n)w.add(c);PLATZ.wege=[...w];staffelweg();for(const f of nachher)f()}
+// ---------- Gegenrichtung ----------
+// Dreht der Wind, wird andersherum gestartet und gelandet. Intern bleibt die Landerichtung bei 270 Grad, dafür dreht sich alles andere um den Platz
+let ORIG=null;const neg=a=>[-a[0],-a[1]];
+export function umdrehen(){const N={};for(const b of Object.values(BAHN))N[b.n]=b.geg;PLATZ.gegen=!PLATZ.gegen;PLATZ.kompass=(PLATZ.kompass+180)%360;
+  for(const n in KNOTEN){const k=KNOTEN[n];k.x=-k.x;k.z=-k.z;for(const q of['halt','zone','bahn'])if(N[k[q]])k[q]=N[k[q]]}for(const n in STAND){const s=STAND[n];s.x=-s.x;s.z=-s.z;s.h=(s.h+180)%360}
+  const alt=Object.values(BAHN).map(b=>({...b})),zur=!PLATZ.gegen&&ORIG;if(!zur)ORIG=alt;for(const b in BAHN)delete BAHN[b];
+  if(zur)for(const b of ORIG)BAHN[b.n]=b;else for(const b of alt){const sp=e=>({...e,x:-e.x,p:e.p.map(neg)}),xs=-b.x1;let raus,auf;
+    if(b.raus2){raus=b.raus2.map(sp);auf=b.auf2.map(e=>({...sp(e),p:[]}))}
+    else{/* Dieselben Verbindungen zur Bahn, nur andersherum. Schnellabrollwege zeigen jetzt in die falsche Richtung */const l=new Map();for(const e of b.raus)l.set(e.h,{...sp(e),v:7,schnell:e.v>=13});for(const e of b.auf)if(!l.has(e.h)){const w=KANTEN.filter(k=>k[0]===e.h||k[1]===e.h).map(k=>k[0]===e.h?k[1]:k[0]).find(n=>!KNOTEN[n].zone);if(w)l.set(e.h,{...sp(e),p:e.p.map(neg).reverse(),w,v:7})}const L=[...l.values()],lg=L.filter(e=>!e.schnell);raus=lg.length>2?lg:L;
+      const A=L.slice().sort((p,q)=>q.x-p.x),x=A[0]?.x;auf=A.filter(e=>e.x>x-420&&(!e.schnell||e===A[0])).slice(0,6).map(e=>({x:e.x,h:e.h,p:e.p.slice().reverse()}))}
+    BAHN[b.geg]={...b,n:b.geg,geg:b.n,z:-b.z,xs,x0:xs,x1:-b.xs,raus,auf}}
+  PLATZ.quer=PLATZ.quer.map(q=>({...q,a:neg(q.a),b:neg(q.b)}));for(const o of[APP.ein,APP.aus])for(const n in o)o[n]=neg(o[n]);
+  for(const n in APP.hilf)delete APP.hilf[n];const [a,b]=PLATZ.gegen?['kO','kW']:['hN','hS'];APP.hilf[PKT[a]]=LAGE.hN;APP.hilf[PKT[b]]=LAGE.hS;staffelweg();return N}
+// Die Hilfspunkte im Gegenanflug: nördlich (kleines z) und südlich der Bahnen
+export const hilfN=()=>PKT[PLATZ.gegen?'kO':'hN'],hilfS=()=>PKT[PLATZ.gegen?'kW':'hS'];
+// Anflugroute hinter dem Gegenanflug: Queranflug und schräg auf die Grundlinie
+function staffelweg(){const l=Object.values(BAHN).filter(b=>b.an).map(b=>b.z),n=Math.min(...l),s=Math.max(...l);for(const k in APP.star)delete APP.star[k];for(const [k,z,v] of[['N',n,-1],['S',s,1]]){APP.star[k+1]=[20*NM,z+v*7.6*NM];APP.star[k+2]=[21.5*NM,z+v*4.6*NM];APP.star[k+3]=[17*NM,z+v*1.5*NM]}}
 // ---------- Karriere ----------
 // n: Flüge, takt: Sekunden zwischen zwei Flügen, zeit: Tageszeit, wetter: klar|wolkig|regen|nebel|gewitter
 const S=(t,x,o)=>({titel:t,text:x,zeit:12,wetter:'klar',tower:0,cross:0,lesefehler:0,notfall:0,...o});
@@ -237,6 +254,19 @@ KARRIERE.approach.stufen.push(
 KARRIERE.ground.stufen.push(
   N_('Montagmorgen','Kein Kaffee an Bord, kein freier Rollweg, und der Kapitän hat Meinungen.',['Am Boden wartet niemand gern. Dort hört man auch die schönsten Beschwerden.','Bleib freundlich und kurz. Eine ehrliche Auskunft hilft am meisten: all aircraft, expect delays. Wird einer unverschämt, gib ihm die Nummer und kümmere dich um die anderen.'],{n:13,takt:54,an:.45,zeit:7,wetter:'wolkig',laune:2,skript:[zk(.2,'warten'),zk(.5,'sonst'),zk(.76,'warten')]}),
   N_('Gleich wieder da','Gestartet, umgedreht, zu schwer: Er will zurück auf deine Bahn.',['Wer gleich nach dem Start umkehren muss, ist noch voll getankt. Kleinere Jets können nichts ablassen, sie landen mit Übergewicht.','Die Bremsen werden dabei bis zu tausend Grad heiß. Nach der Landung prüft die Feuerwehr Räder und Bahn, gut anderthalb Minuten lang ist sie zu. Halte den nächsten Anflug weit genug weg oder lass ihn durchstarten.','Frag ihn in einem Spruch nach allem, mit when able. Dann hat er Zeit zum Fliegen.'],{n:12,takt:58,an:.45,tower:1,zurueck:1,skript:[n_(.2,['vogel','reifen']),n_(.62,'motor')]}));
+// Seit 2.4: Wind, Winter, Nebel und die Geräte an Bord
+KARRIERE.center.stufen.push(
+  N_('Rückenwind','Ein Jetstream zieht durch den Sektor. Ostwärts fliegen alle plötzlich viel schneller.',['In zehn Kilometern Höhe weht heute ein Starkwindband mit 130 Knoten aus Westen. Wer mitfliegt, ist über Grund fast doppelt so schnell wie der Gegenverkehr.','Die Zahl ganz rechts am Datenblock ist das Tempo über Grund, in Zehnern. Ein schneller Flug holt seinen Vordermann ein, obwohl beide dieselbe Geschwindigkeit fliegen.','Schau zuerst auf die Flüge nach Osten.'],{n:14,takt:50,zu:.3,ab:.15,jet:130}),
+  N_('Das Gerät hat recht','Viel Verkehr in denselben Höhen. Wer zu spät trennt, dem nimmt das Flugzeug die Entscheidung ab.',['Jeder Jet hat ein Gerät namens TCAS an Bord. Kommen sich zwei zu nah, befiehlt es dem einen zu steigen und dem anderen zu sinken. Der Pilot meldet: TCAS RA.','Ab diesem Moment gibst du den beiden keine Höhe mehr. 2002 stießen über Überlingen zwei Flugzeuge zusammen, weil einer dem Lotsen folgte und der andere dem Gerät.','Warte auf: clear of conflict. Und trenn sie nächstes Mal früher.'],{n:20,takt:38,zu:.3,ab:.25,jet:0,lesefehler:.08}));
+KARRIERE.approach.stufen.push(
+  N_('Der Wind dreht','Mitten in der Schicht kommt der Wind von hinten. Dann landen alle andersherum.',['Gelandet wird immer gegen den Wind. Dreht er, muss der ganze Flughafen die Richtung wechseln: Aus Piste 27 wird Piste 09.','Kommt die Meldung, gibst du niemanden mehr auf das ILS. Wer schon drauf ist, geht zum Tower. Alle anderen fliegen weiter Kurse oder warten.','Ist der Endanflug leer, drückst du X. Danach liegt die Grundlinie auf der anderen Seite, und du baust die Perlenkette neu auf.'],{n:10,takt:92,an:.85,wetter:'wolkig',skript:[{t:.3,a:'dreher'}]}),
+  N_('Auf Schienen','Anflugrouten nehmen dir Arbeit ab, wenn du sie rechtzeitig gibst.',['Zu jedem Einflugpunkt gehört eine feste Anflugroute, auf Englisch arrival. Auf dem Radar ist sie gestrichelt. Sag: descend via the, dann den Namen des Punkts, dann arrival. Der Pilot fliegt sie allein ab und sinkt dabei passend.','Du achtest nur noch auf die Abstände. Zu dicht? Brems den Hinteren oder nimm ihn mit einem Kurs kurz heraus. Am Ende gibst du das ILS frei.','Bei gutem Wetter geht es noch kürzer: Sieht er den Platz, sagst du: cleared visual approach runway 27 right.'],{n:12,takt:80,an:.9,wetter:'klar'}),
+  N_('Böen und Scherwinde','Dicht über dem Boden springt der Wind um. Die Ersten starten schon durch.',['Springt der Wind kurz vor der Landung, verliert ein Flugzeug schlagartig Auftrieb. Gute Piloten starten dann sofort durch.','Sobald du davon hörst, warnst du alle auf einmal: all aircraft, caution wind shear. Wer gewarnt ist, fliegt schneller an und kommt fast immer durch.','Wer durchstartet, kommt zu dir zurück und braucht eine neue Lücke.'],{n:12,takt:86,an:.85,wetter:'gewitter',skript:[{t:.2,a:'scher'},{t:.65,a:'scher'}]}));
+KARRIERE.ground.stufen.push(
+  N_('Alles andersherum','Der Wind dreht um. Alle, die schon rollen, stehen am falschen Ende.',['Starts und Landungen gehen immer gegen den Wind. Dreht er, wird aus Piste 27 die Piste 09, und der Start beginnt am anderen Ende.','Nach der Meldung kommen keine neuen Anflüge mehr. Lass die letzten landen und starte niemanden mehr. Ist alles leer, drückst du X.','Wer schon am alten Rollhalt steht, braucht danach einen neuen Rollweg.'],{n:13,takt:56,an:.45,tower:1,wetter:'wolkig',skript:[{t:.3,a:'dreher'}]}),
+  N_('Der erste Schnee','Flügel müssen eisfrei sein, und die Bahn wird mit jeder Minute glatter.',['Schon eine dünne Eisschicht nimmt einem Flügel den Auftrieb. Deshalb bittet jeder zuerst um Enteisung. Sag: de-icing approved. Das dauert anderthalb Minuten.','Die Flüssigkeit wirkt nur kurze Zeit, im Spiel rund vierzehn Minuten. Wer danach noch am Rollhalt steht, muss noch einmal enteist werden. Also schick nicht zu viele auf einmal los.','Wird eine Bahn glatt, rufen die Räumfahrzeuge an. Such ihnen mit G eine Lücke. Wartest du zu lange, landet dort niemand mehr.'],{n:12,takt:60,an:.45,tower:1,zeit:8,wetter:'schnee'}),
+  N_('Sicht 400 Meter','Du siehst die Bahn nicht mehr. Die Piloten auch nicht.',['Im Nebel misst ein Gerät neben der Bahn, wie weit man sehen kann: die RVR, auf Deutsch Landebahnsicht. Zu Start und Landung nennst du sie mit: runway visual range four five zero meters.','Unter 550 Metern gilt Nebelbetrieb. Zwischen zwei Flugzeugen muss dann mehr Platz sein, weil die Strahlen des ILS frei bleiben müssen.','Verlass dich auf den Bodenradar.'],{n:12,takt:64,an:.5,tower:1,zeit:6.5,wetter:'nebel'}),
+  N_('Winterchaos','Schneesturm, volle Stände und ein Wind, der nicht weiß, wohin.',['Heute kommt alles zusammen: Enteisung, Räumfahrzeuge und ein Wechsel der Bahnrichtung.','Halte die Rollwege leer. Wer noch nicht dran ist, bleibt am Stand, denn die Enteisung wirkt nur eine Weile.','Sag es ruhig allen: all aircraft, expect delays.'],{n:17,takt:48,an:.45,tower:1,zeit:17,wetter:'schnee',laune:1,schneefall:380,lesefehler:.06,skript:[{t:.45,a:'dreher'}]}));
 // Schichtlänge in Sekunden, sobald man kein Azubi mehr ist: Dann endet die Schicht nach der Uhr und nicht mit dem letzten Flug
 export const schichtDauer=(r,o)=>{const eine=r==='approach'&&o.platz&&['dresden','berlin','london','dubai','newyork'].includes(o.platz)?1.2:1;const pause=(o.skript||[]).reduce((a,e)=>a+(e.a==='zu'&&!e.bahn?(e.min+(e.mehr||0))*1.1:e.a==='show'?4:0),0);return Math.max(10,Math.min(o.k?24:20,Math.round((o.n*o.takt*eine+150)/60))+(o.th?Math.round(pause+(pause&&r==='approach'?5:0)):0))*60};
 // So lange lief der Verkehr schon, bevor man die Frequenz übernimmt

@@ -4,7 +4,7 @@ let H=null,O=null,el=null,W=null,tab='start',meld='';const wahl=l=>l[Math.random
 // Kaufpreis und Flugbewegungen am Tag, gerundet nach den echten Plätzen
 export const KAUF={falkenberg:[45000,90],dresden:[60000,70],leipzig:[85000,190],berlin:[120000,500],muenchen:[165000,900],frankfurt:[210000,1200],paris:[240000,1250],london:[265000,1300],losangeles:[290000,1500],dubai:[310000,1150],tokio:[335000,1250],newyork:[380000,1250]};
 export const SCH=[{n:'Frühdienst',k:'Früh',h:6},{n:'Spätdienst',k:'Spät',h:14},{n:'Nachtdienst',k:'Nacht',h:22}],TAGE=['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'],POSN={tower:'Tower',approach:'Approach',ground:'Ground'};
-const WETTER={klar:'Heiter',wolkig:'Wolkig',regen:'Regen',nebel:'Nebel am Morgen',gewitter:'Gewitter am Nachmittag'};
+const WETTER={klar:'Heiter',wolkig:'Wolkig',regen:'Regen',nebel:'Nebel am Morgen',gewitter:'Gewitter am Nachmittag',schnee:'Schneefall'};
 // Technik: Preis für einen kleinen Platz, was sie tut und was ohne sie passiert. kap: So viel Verkehr geht ohne sie noch
 export const TECHNIK=[
  {k:'radar',n:'Radaranlage',p:95000,kap:.5,t:'Zeigt Ort, Höhe und Tempo aller Flüge.',aus:'Ohne sie geht nur noch die Hälfte des Verkehrs. In deiner eigenen Schicht fehlen zeitweise Höhe und Tempo.'},
@@ -40,7 +40,7 @@ function neuerMann(o={}){const c=C(),v=wahl(VOR.filter(v=>!(c?.team||[]).some(m=
 export function frei(o=O){const s=a=>GE.STUFEN.findIndex(x=>x.id===GE.stelle(o,a).id);return{center:s('center'),approach:s('approach'),boden:Math.max(s('ground'),s('tower'))}}
 export const darf=o=>Object.values(frei(o)).every(x=>x>=2);
 export function gruenden(platz){const g=KAUF[platz][1]<150,c=O.chef={platz,tag:1,sch:0,konto:0,ruf:60,tarif:100,nacht:false,team:[],plan:{},ger:{},wet:{},slots:{},post:[],log:[],buch:[],bewerber:[],techniker:1,gelesen:{},stufe:1,zuletzt:Date.now(),z:{schichten:0,selbst:0,bew:0}};c.konto=Math.round(42000*gs()/1000)*1000;for(const t of TECHNIK)c.ger[t.k]={z:Math.round(rnd(58,88)),gen:1};const gr=!g;const min=g?[['tower'],['tower','approach'],['approach'],['tower']]:[['tower','ground'],['tower','ground'],['tower','approach'],['approach'],['ground','tower','approach'],['tower','ground'],['approach']];c.team=[];for(const l of min){const m=neuerMann({gross:gr});delete m.gross;m.l=l;m.lohn=Math.round((270+m.koennen*1.9+(l.length-1)*45)/10)*10;c.team.push(m)}for(let d=1;d<9;d++)wetterNeu(d);merk('Du hast die Flugsicherung übernommen. Auf dem Konto der Firma liegen '+euro(c.konto)+'.');H.sichern()}
-const wetterNeu=d=>{const r=Math.random();C().wet[d]??=r<.45?'klar':r<.7?'wolkig':r<.85?'regen':r<.93?'nebel':'gewitter'};
+const wetterNeu=d=>{const r=Math.random();C().wet[d]??=r<.42?'klar':r<.66?'wolkig':r<.8?'regen':r<.87?'nebel':r<.93?'schnee':'gewitter'};
 // ---------- Der Betrieb ----------
 // Was die nächste Schicht braucht: eigener Dienst oder unbesetzte Plätze
 export function naechste(){const c=C(),l=plaetze().map(p=>[p,c.plan[key(c.tag,c.sch,p)]]),ich=l.find(x=>x[1]==='ich'),leer=l.filter(x=>!x[1]).map(x=>x[0]);return{ich:ich?.[0]||null,leer,muss:ich?ich[0]:leer[0]||null,ersatz:ich?leer:leer.slice(1),l}}
